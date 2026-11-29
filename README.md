@@ -52,7 +52,7 @@ Stadtbezirke (OSM admin_level 9) und Bezirksteile (admin_level 10) werden im sel
 - Gehzeit, anteilig geschätzt: Minuten je Spaziergang × Anteil seiner Strecke im Gebiet
 - km je Wegart, Gebiet und Belag – auf der Seite über die Auswahl „Bezirk“ (Abdeckung und Statistik) einzeln ansehbar
 
-**Besonderheit** (Ansicht unter Abdeckung, Balken unter Statistik): Eigenschaft des nächsten OSM-Wegs, quer zu Wegart und Gebiet – Bahnsteig (`public_transport`/`railway=platform`), Tunnel/unterirdisch (`tunnel`, `layer`/`level` < 0, `location=underground`), Innenraum/Passage (`indoor`, `tunnel=building_passage`, `covered`), Brücke/Steg (`bridge`), Straßenquerung (`footway=crossing`), eingeschränkter Zugang (`access`/`foot=customers|destination|…`). Treppen stehen unter Wegart.
+**Besonderheit** (Ansicht unter Abdeckung): Eigenschaft des nächsten OSM-Wegs, quer zu Wegart und Gebiet – Bahnsteig (`public_transport`/`railway=platform`), Tunnel/unterirdisch (`tunnel`, `layer`/`level` < 0, `location=underground`), Innenraum/Passage (`indoor`, `tunnel=building_passage`, `covered`), Brücke/Steg (`bridge`), Straßenquerung (`footway=crossing`), eingeschränkter Zugang (`access`/`foot=customers|destination|…`). Treppen stehen unter Wegart.
 
 **Abweichung zu OSM** (`osm_luecken.json`, Ansicht unter Abdeckung): begehbare OSM-Wege in der Stadt, an denen kein Spaziergang höchstens 12 m (`--match`) entfernt vorbeiführt, als Linien nach Gebiet, Wegart oder Besonderheit, für die ganze Stadt und je Bezirk. Ein Schalter blendet die eigene Strecke gestrichelt ein. Nicht gezählt werden Autobahnen/Kraftfahrstraßen, private Wege, Parkplatzgassen und Einfahrten; Stücke unter 10 m werden weggelassen. Die Datei wird erst geladen, wenn die Ansicht geöffnet wird.
 
