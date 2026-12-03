@@ -567,8 +567,14 @@ function showGesamt(fromList) {
   redraw();
 }
 // Anzeige wechseln: Gesamt hat Übersicht/Liste und keinen Regler, die anderen zeigen den gewählten Tag
-function applyMode(fly) {
+function applyMode(fly, fromSel = true) {
   const all = state.zmode === 'all';
+  // von „Alle“ kommend: der dort hervorgehobene Spaziergang wird der gewählte Tag
+  if (!all && fromSel && state.prevZmode === 'all' && state.gsel) {
+    const g = state.gsel;
+    if (g.di != null) { state.idx = g.di; state.undated = null; } else state.undated = g;
+  }
+  state.prevZmode = state.zmode;
   $('z-nav').hidden = all; $('zview').hidden = !all;
   if (all) { togglePlay(false); showView(); showGesamt(); if (fly && !state.gsel && ALL_BOUNDS) map.flyToBounds(ALL_BOUNDS, { padding: [20, 20], duration: .6 }); }
   else { $('v-tag').hidden = false; $('v-liste').hidden = true; selectWalk(dayW(), fly); }
@@ -1341,7 +1347,7 @@ $('leigen').onchange = e => { state.leigen = e.target.checked; redraw(); };
   $('next').onclick = () => { togglePlay(false); setIdx(state.idx + 1, true); };
   // unter „Gesamt“ wechselt Abspielen auf „Bis hierhin“ und spielt vom ersten Tag an
   const play = () => {
-    if (state.zmode === 'all') { state.zmode = 'cum'; setSeg('zmode', 'cum'); showOsmHl(null); state.undated = null; state.idx = dated.length - 1; applyMode(false); togglePlay(true); }
+    if (state.zmode === 'all') { state.zmode = 'cum'; setSeg('zmode', 'cum'); showOsmHl(null); state.undated = null; state.idx = dated.length - 1; applyMode(false, false); togglePlay(true); }
     else togglePlay();
   };
   $('play').onclick = play;
