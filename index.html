@@ -61,7 +61,7 @@ h2:first-child { margin-top: 0; }
 .more .sep { width: 1px; height: 14px; background: var(--line); margin: 0 2px; }   /* Heatmap gehört nicht zu „Weitere“ */
 .more .heatbtn { font-weight: 600; background: linear-gradient(90deg, #1c7ed6, #ae3ec9 55%, #e8590c); -webkit-background-clip: text; background-clip: text; color: transparent; }   /* Farben der Heatmap */
 .more .heatbtn:hover, .more .heatbtn[aria-pressed="true"] { color: transparent; }
-.abw { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; cursor: pointer; user-select: none; }
+.abw { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; cursor: pointer; user-select: none; }
 .abw[hidden] { display: none; }
 #t-dicht tr[data-v] { cursor: pointer; }
 #t-dicht tr[data-v]:hover td { color: var(--accent); }
@@ -186,18 +186,18 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
   <section id="zeit" class="on">
     <div class="row">
       <div class="seg" id="zmode">
-        <button data-v="all" aria-pressed="true" title="Die gesamte Strecke, mit Liste aller Spaziergänge">Gesamt</button>
+        <button data-v="all" aria-pressed="true" title="Die gesamte Strecke, mit Liste aller Spaziergänge">Alle</button>
         <button data-v="cum" aria-pressed="false">Bis hierhin</button>
         <button data-v="one" aria-pressed="false">Nur dieser Tag</button>
       </div>
       <button class="btn" id="play" title="Abspielen (Leertaste)" aria-label="Abspielen">▶︎</button>
     </div>
     <div id="z-nav">
-    <input type="range" id="slider" min="0" max="0" value="0" aria-label="Spaziergang wählen">
+    <input type="range" id="slider" min="0" max="0" value="0" aria-label="Spaziergang wählen" title="Tag wählen – auch mit den Pfeiltasten ← →">
     <div class="row">
-      <button class="btn" id="prev" aria-label="Vorheriger">‹</button>
+      <button class="btn" id="prev" aria-label="Vorheriger" title="Vorheriger Tag (←)">‹</button>
       <span class="sub" id="pos">–</span>
-      <button class="btn" id="next" aria-label="Nächster">›</button>
+      <button class="btn" id="next" aria-label="Nächster" title="Nächster Tag (→)">›</button>
     </div>
     </div>
     <div class="seg zview" id="zview" hidden>
@@ -217,7 +217,7 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
       <p class="hint">Klick hebt den Spaziergang auf der Karte hervor (nochmal klicken: aufheben), Doppelklick zeigt ihn unter „Nur dieser Tag“.</p>
     </div>
     <div id="v-tag">
-    <div class="now">
+    <div class="now" id="z-now">
       <div class="date" id="z-date">–</div>
       <div class="meta" id="z-meta">–</div>
       <div class="meta" id="z-cum">–</div>
@@ -237,7 +237,6 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
           <button data-v="x" aria-pressed="false" id="zfeat-x" hidden>Besonderheit</button>
         </div>
         <div class="more">
-          <span>Weitere:</span>
           <button data-v="freq" aria-pressed="false">Wie oft</button>
         </div>
       </div>
@@ -247,7 +246,6 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
     </div>
     <p class="hint">Auf der Karte: <span style="color:#2f9e44">●</span> Start und <span style="color:#e03131">■</span> Ende jedes Abschnitts, Pfeile zeigen die Gehrichtung (Reihenfolge der Punkte in der GPX-Datei).</p>
     </div>
-    <p class="hint">Pfeiltasten ← → blättern, Leertaste spielt ab.</p>
   </section>
 
   <section id="karte">
@@ -288,7 +286,7 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
       <p class="hint" id="ohint"></p>
     </div>
     <div id="leg-luecke" hidden>
-      <label class="legend" style="margin-top:8px;cursor:pointer"><input type="checkbox" id="leigen"> Eigene Strecke einblenden</label>
+      <label class="legend" style="margin-top:8px;cursor:pointer;font-size:13px"><input type="checkbox" id="leigen"> Gegangene Strecke</label>
       <div class="legend col" id="llegend"></div>
       <p class="hint" id="lhint"></p>
     </div>
@@ -547,12 +545,22 @@ function selectWalk(w, fly, fromList) {
   showWalk(w, fly, fromList);
 }
 // Gesamt: Kennzahlen und Merkmale der gesamten Strecke, Liste aller Spaziergänge
+// Text der Tageskarte ohne das, was die vier Kacheln oben schon zeigen
+// (Bis hierhin: Summen bis hier; Nur dieser Tag: km, km neu, Abschnitte, Gehzeit)
+function dayMeta(w, mode) {
+  const own = mode !== 'one';
+  return [own && fkm(w.km), own && w.min && fmtDur(w.min), w.t && `Start ${w.t} Uhr`, w.add && `${fkm(w.add)} nachgetragen`, own && w.new != null && `${fkm(w.new)} neue Wege`].filter(Boolean).join(' · ');
+}
+const setText = (id, t) => { $(id).textContent = t; $(id).hidden = !t; };
 function showGesamt(fromList) {
-  const g = state.gsel, tot = W.reduce((a, w) => a + w.km, 0), h = W.reduce((a, w) => a + (w.min || 0), 0) / 60;
-  $('z-date').hidden = true;   // „Gesamt“ steht schon auf dem Knopf
-  $('z-meta').textContent = `${nf0.format(tot)} km · ${W.length} Spaziergänge · ${nf0.format(h)} Std.`;   // „ohne Datum“ zählt als einer
-  $('z-cum').textContent = (REP ? `${nf0.format(REP.unique_km)} km ohne Wiederholung · ` : '') + $('period').textContent +
-    (g ? ` · hervorgehoben: ${g.d ? fmtDate(g.d) : 'ohne Datum'}, ${fkm(g.km)}` : '');
+  // Alle: Summen stehen in den Kacheln oben – die Karte zeigt nur den in der Liste hervorgehobenen Spaziergang
+  const g = state.gsel;
+  $('z-now').hidden = !g;
+  if (g) {
+    setText('z-date', g.d ? fmtDate(g.d, true) : 'Ohne Datum');
+    setText('z-meta', dayMeta(g, 'all'));
+    setText('z-cum', 'Hervorgehoben – Doppelklick in der Liste zeigt ihn unter „Nur dieser Tag“');
+  }
   $('z-bt').hidden = true;
   showOsmDay(null);
   markList(fromList);
@@ -568,13 +576,14 @@ function applyMode(fly) {
 function showWalk(w, fly, fromList) {
   $('slider').value = state.idx;
   $('slider').classList.toggle('off', !!state.undated);
-  $('z-date').hidden = false;
-  $('z-date').textContent = w.d ? fmtDate(w.d, true) : 'Ohne Datum';
-  $('z-meta').textContent = fkm(w.km) + (w.min ? ` · ${fmtDur(w.min)}` : '') + (w.t ? ` · Start ${w.t} Uhr` : '') + (w.add ? ` · davon ${fkm(w.add)} nachgetragen` : '') + (w.new != null ? ` · ${fkm(w.new)} neue Wege` : '');
+  $('z-now').hidden = false;
+  setText('z-date', w.d ? fmtDate(w.d, true) : 'Ohne Datum');
+  setText('z-meta', dayMeta(w, state.zmode));
   showOsmDay(w);
   showBtDay(w);
-  $('z-cum').textContent = w.d ? `Bis hier: ${nf0.format(w.cum)} km in ${state.idx + 1} Spaziergängen` + (w.cumNew != null ? `, davon ${nf0.format(w.cumNew)} km ohne Wiederholung` : '')
-    : 'Nicht einem Tag zugeordnete Wegstücke (über die Liste unter „Gesamt“ wählbar)';
+  setText('z-cum', !w.d ? 'Nicht einem Tag zugeordnete Wegstücke (über die Liste unter „Alle“ wählbar)'
+    : state.zmode === 'one' ? `Bis hier: ${nf0.format(w.cum)} km in ${state.idx + 1} Spaziergängen` + (w.cumNew != null ? `, davon ${nf0.format(w.cumNew)} km ohne Wiederholung` : '')
+    : '');   // Bis hierhin: steht in den Kacheln
   $('pos').textContent = w.d ? `${state.idx + 1} / ${dated.length}` : 'ohne Datum';
   history.replaceState(null, '', w.d ? '#' + w.d : location.pathname + location.search);
   markList(fromList);
@@ -1296,7 +1305,11 @@ $('leigen').onchange = e => { state.leigen = e.target.checked; redraw(); };
     const o = { ...w, i, lines, layer, y: w.d ? +w.d.slice(0, 4) : 0, bounds: layer.getBounds() };
     layer.bindTooltip(() => `<b>${fmtDate(o.d)}</b><br>${fkm(o.km)}${o.min ? ' · ' + fmtDur(o.min) : ''}`, { sticky: true });
     layer.on('click', () => {
-      if (state.tab === 'stats') { state.sel = state.sel === o ? null : o; redraw(); }   // Statistik: nur hervorheben
+      if (state.tab === 'stats') {   // Statistik: keine Auswahl, sondern zu Spaziergänge → „Nur dieser Tag“
+        state.zmode = 'one'; setSeg('zmode', 'one'); showOsmHl(null);
+        if (o.di != null) { state.idx = o.di; state.undated = null; } else state.undated = o;
+        setTab('zeit'); applyMode(true);
+      }
       else { if (state.tab !== 'zeit') setTab('zeit'); selectWalk(state.zmode === 'all' && state.gsel === o ? null : o, state.zmode !== 'all'); }
     });
     return o;
