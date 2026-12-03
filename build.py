@@ -171,8 +171,12 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
     gcum = 0.0         # über alle Tage durchlaufende Wegstrecke
     runs = []          # Folgen neu angelegter Knoten (für die Karte)
     new_km = {}
+    vis, netz = {}, {}   # je Tag: Strecke nach „wievielte Begehung“; Netz bis dahin nach Anzahl Begehungen
+    kb = defaultdict(float)   # laufend: Netzlänge (m) nach Anzahl Begehungen
+    cap = lambda c: min(c, 4)  # 4 = 4× und öfter
     for di, d in enumerate(order):
         new_m, cum = 0.0, 0.0
+        vday = defaultdict(float)
         for pts in day_pts[d]:
             xy = [(p[1] * KX, p[0] * KY) for p in pts]
             run = []
@@ -202,7 +206,10 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
                         # hin und zurück, Runde zweimal …); Berührungen
                         # direkt hintereinander gehören zur selben Begehung
                         if last[best] != di or gcum - lastc[best] > again:
+                            kb[cnt[best]] -= nl[best]
                             cnt[best] += 1
+                            kb[cnt[best]] += nl[best]
+                        vday[cap(cnt[best])] += l
                         last[best] = di
                         lastc[best] = gcum
                         if len(run) > 1:
@@ -210,6 +217,8 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
                         run = []
                     else:
                         new_m += l
+                        vday[1] += l
+                        kb[1] += l
                         m = len(nx)
                         nx.append(x); ny.append(y); nday.append(di); ncum.append(cum)
                         cnt.append(1); last.append(di); lastc.append(gcum); nl.append(l)
@@ -218,6 +227,11 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
             if len(run) > 1:
                 runs.append(run)
         new_km[d] = new_m / 1000
+        vis[d] = {str(c): round(v / 1000, 2) for c, v in sorted(vday.items()) if v >= 5}
+        nz = defaultdict(float)
+        for c, v in kb.items():
+            nz[cap(c)] += v
+        netz[d] = {str(c): round(v / 1000, 2) for c, v in sorted(nz.items()) if v >= 5}
     # Linien der mehrfach gegangenen Abschnitte, getrennt nach Häufigkeit
     freq = defaultdict(list)
     for run in runs:
@@ -236,7 +250,7 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
     for c, l in zip(cnt, nl):
         km_by[c] += l / 1000
     unique = sum(new_km.values())
-    return new_km, unique, freq, dict(km_by)
+    return new_km, unique, freq, dict(km_by), vis, netz
 
 
 def main():
@@ -363,7 +377,7 @@ def main():
     for pc in pieces:
         day_pts[pc["day"]].append(pc["pts"])
     order = sorted(d for d in day_pts if d != "undatiert") + (["undatiert"] if "undatiert" in day_pts else [])
-    new_km, unique_km, freq, km_by = repeats(order, day_pts, a.rep)
+    new_km, unique_km, freq, km_by, vis, netz = repeats(order, day_pts, a.rep)
 
     # 5) Pro Tag zusammenfassen
     walks = defaultdict(lambda: {"segs": [], "km": 0.0, "km_add": 0.0, "sec": 0, "start": None})
@@ -397,6 +411,10 @@ def main():
             "n": len(w["segs"]),
             "add": round(w["km_add"], 2) or None,
             "new": round(new_km.get(key, 0), 2),
+            # Wie oft: Strecke des Tages nach wievielter Begehung (1 = neu, 4 = 4. Mal und öfter)
+            # und Wegenetz bis einschließlich dieses Tages nach Anzahl Begehungen
+            "vis": vis.get(key, {}),
+            "netz": netz.get(key, {}),
             "p": [s[1] for s in w["segs"]],
         })
 

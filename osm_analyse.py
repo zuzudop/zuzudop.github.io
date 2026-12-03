@@ -468,6 +468,11 @@ def bezirks_auswertung(polys, stadt, a, SX, SLEN, SW, is_new, walks, NET, kats, 
         walk_len = np.bincount(SW, weights=SLEN, minlength=len(walks))
         walk_min = np.array([w.get("min") or 0 for w in walks], float)
         minuten = per @ np.divide(walk_min, walk_len, out=np.zeros(len(walks)), where=walk_len > 0)
+        # je Jahr (Statistik „Pro Jahr“ für ein gewähltes Gebiet): km, km ohne Wiederholung, Spaziergänge ≥ 100 m
+        keyn = sa[sn].astype(np.int64) * len(walks) + SW[sn]
+        pern = np.bincount(keyn, weights=SLEN[sn], minlength=len(ps) * len(walks)).reshape(len(ps), len(walks))
+        jahr = np.array([(d or "ohne")[:4] for d in dates])
+        jahre = sorted(set(jahr))
         # km je Kategorie (w/g/b) im Gebiet, mit und ohne Wiederholung (Suffix n)
         kat = [{} for _ in ps]
         for kk, cats, arr in kats:
@@ -485,6 +490,9 @@ def bezirks_auswertung(polys, stadt, a, SX, SLEN, SW, is_new, walks, NET, kats, 
                 "km": round(float(km[k]), 2), "kmn": round(float(kmn[k]), 2),
                 "min": round(float(minuten[k])),
                 "n": len(vis), "first": min(dates[wi] for wi in vis) if vis else None,
+                "j": {j: [round(float(per[k][jahr == j].sum()) / 1000, 2), round(float(pern[k][jahr == j].sum()) / 1000, 2),
+                          int((per[k][jahr == j] >= 100).sum())]
+                      for j in jahre if per[k][jahr == j].sum() >= 5},
                 "rings": [to_ll(c, 5.0) for c in p["op_xy"]],
                 **kat[k],
                 "_c": p["c"],
@@ -844,6 +852,7 @@ def main():
 
     def runs_to_lines(arr):
         out = defaultdict(list)
+        lw = defaultdict(list)   # je Kategorie: [Spaziergang, Anzahl Linien] – die Linien liegen nach Spaziergang sortiert
         # Wechsel der Kategorie oder der Linie trennt
         brk = np.flatnonzero((np.diff(arr) != 0) | (np.diff(SLINE) != 0)) + 1
         starts = np.concatenate([[0], brk]); ends = np.concatenate([brk, [len(arr)]])
@@ -855,10 +864,15 @@ def main():
                 continue
             ll = simplify([(y / KY, x / KX) for x, y in seg], 3.0)
             out[int(arr[s0])].append(encode(ll))
-        return out
+            r = lw[int(arr[s0])]
+            if r and r[-1][0] == int(SW[s0]):
+                r[-1][1] += 1
+            else:
+                r.append([int(SW[s0]), 1])
+        return out, lw
 
-    wl, gl, bl, xl = runs_to_lines(s_art), runs_to_lines(s_geb), runs_to_lines(s_bel), runs_to_lines(s_bes)
-    xl.pop(X_IDX["keine"], None)   # „ohne Besonderheit“ wäre fast alles – keine eigenen Linien
+    (wl, wlw), (gl, glw), (bl, blw), (xl, xlw) = (runs_to_lines(x) for x in (s_art, s_geb, s_bel, s_bes))
+    xl.pop(X_IDX["keine"], None); xlw.pop(X_IDX["keine"], None)   # „ohne Besonderheit“ wäre fast alles – keine eigenen Linien
     res = {
         "generated": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()),
         "source": Path(a.pbf).name,
@@ -870,6 +884,9 @@ def main():
                   "g": {GEBIET[k][0]: v for k, v in sorted(gl.items())},
                   "b": {BELAG[k][0]: v for k, v in sorted(bl.items())},
                   "x": {BESOND[k][0]: v for k, v in sorted(xl.items())}},
+        # Zuordnung der Linien zu Spaziergängen (Index in walks), lauflängenkodiert: [[Spaziergang, Anzahl], …]
+        "lines_walk": {k: {cats[c][0]: v for c, v in sorted(d.items())}
+                       for k, cats, d in (("w", WEGART, wlw), ("g", GEBIET, glw), ("b", BELAG, blw), ("x", BESOND, xlw))},
         "bezirke": bezirke,
     }
     write_json(a.out, res)
