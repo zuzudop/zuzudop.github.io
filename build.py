@@ -59,18 +59,32 @@ def parse_time(s):
     return dt.astimezone(timezone.utc)
 
 
+# WGS84-Ellipsoid (wie GPS und OSM)
+WGS_A, WGS_E2 = 6378137.0, 0.00669437999014
+
+
+def m_per_deg(lat):
+    """Meter je Grad Länge (x) und Breite (y) auf dem WGS84-Ellipsoid bei der geogr. Breite lat.
+
+    In München (48,1°) ist ein Breitengrad 111,19 km lang – nicht 110,57 km wie am Äquator."""
+    s = math.sin(math.radians(lat))
+    w = 1 - WGS_E2 * s * s
+    k = math.pi / 180 * WGS_A
+    return k * math.cos(math.radians(lat)) / math.sqrt(w), k * (1 - WGS_E2) / w ** 1.5
+
+
 def hav(a, b):
-    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
-    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
-    return 2 * R * math.asin(math.sqrt(h))
+    """Abstand zweier Punkte in m (Ellipsoid, lokal eben – genau für die kurzen Wegstücke hier)."""
+    mx, my = m_per_deg((a[0] + b[0]) / 2)
+    return math.hypot((b[1] - a[1]) * mx, (b[0] - a[0]) * my)
 
 
 def simplify(pts, tol):
     """Douglas-Peucker in lokaler Meter-Projektion (iterativ)."""
     if len(pts) < 3 or tol <= 0:
         return pts
-    k = math.cos(math.radians(pts[0][0]))
-    xy = [(p[1] * k * 111320.0, p[0] * 110540.0) for p in pts]
+    mx, my = m_per_deg(pts[0][0])
+    xy = [(p[1] * mx, p[0] * my) for p in pts]
     keep = [False] * len(pts)
     keep[0] = keep[-1] = True
     stack = [(0, len(pts) - 1)]
@@ -162,8 +176,7 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
     einmal) und Linien der mehrfach gegangenen Abschnitte, gruppiert nach
     Anzahl der Begehungen.
     """
-    k = math.cos(math.radians(48.14))
-    KX, KY = k * 111320.0, 110574.0
+    KX, KY = m_per_deg(48.14)
     near = 2 * tol           # Umweg gegenüber Luftlinie, ab dem es eine Umkehr ist
     again = 2 * tol + step   # so weit gegangen ohne Berührung = neue Begehung
     grid = {}

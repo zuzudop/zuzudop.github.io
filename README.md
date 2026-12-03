@@ -6,7 +6,7 @@ Statische Webseite für https://zuzudop.github.io – alle Spaziergänge durch M
 
 | Datei        | Zweck |
 |--------------|-------|
-| `index.html` | Die komplette Seite (Leaflet, Zeitreise, Abdeckung/Heatmap, Statistik, Tour-Liste) |
+| `index.html` | Die komplette Seite (Leaflet; Tabs Spaziergänge – Regler/Zeitreise und Liste –, Abdeckung/Heatmap, Statistik) |
 | `data.json`  | Kompakte Wegedaten, erzeugt von `build.py` – nicht von Hand bearbeiten |
 | `build.py`   | Wandelt alle GPX-Dateien aus `../Walking` in `data.json` um (nur Python-Standardbibliothek) |
 | `map.html`   | Weiterleitung, damit alte Links auf `map.html` weiter funktionieren |
@@ -28,7 +28,7 @@ Optionen: `python build.py PFAD -o data.json --tol 3 --rep 3`
 ## Wie die Daten gruppiert werden
 
 - Ein Spaziergang = alle Segmente desselben Kalendertags (Europe/Berlin).
-- Segmente ohne Zeitstempel landen in „ohne Datum“ (erscheinen in Abdeckung/Heatmap und Liste, nicht in der Zeitreise).
+- Segmente ohne Zeitstempel landen in „ohne Datum“ (erscheinen in Abdeckung/Heatmap und unter Spaziergänge → Liste, haben aber keinen Platz auf dem Regler).
 - Punkte ohne Zeit innerhalb einer Aufzeichnung erben den Tag des Punkts davor; ganze Stücke ohne Zeit kommen zu dem Tag, an dessen Weg sie (≤ 60 m) anschließen.
 - Wiederholungen: Wege werden chronologisch alle 2 m abgetastet; liegt ein Punkt ≤ 3 m neben einem schon gegangenen Weg, zählt er als Wiederholung – auch am selben Tag (Sackgasse rein und raus, Runde zweimal). Jede Begehung zählt einzeln. Die eigene Spur der letzten Meter zählt nicht: Ein Punkt desselben Tags gilt erst als „schon gegangen“, wenn der Weg seitdem mindestens 6 m länger ist als die Luftlinie (Umkehr). An Wendepunkten bleiben dadurch nur etwa 3 m unerkannt. Daraus: km ohne Wiederholung (jedes Wegstück nur einmal), neue km pro Spaziergang, Karte „Wie oft“.
 - Gehzeit = Summe der Zeitabstände unter 15 Minuten; längere Lücken zählen als Pause.

@@ -27,11 +27,10 @@ from matplotlib.path import Path as MPath
 from scipy.spatial import cKDTree
 
 import osmpbf
-from build import simplify
+from build import simplify, m_per_deg
 
 LAT0 = 48.14
-KX = math.cos(math.radians(LAT0)) * 111320.0
-KY = 110574.0
+KX, KY = m_per_deg(LAT0)   # Meter je Grad Länge/Breite (WGS84) – Fläche Münchens damit 310,8 km² wie amtlich
 
 # ---------------------------------------------------------------- Kategorien
 WEGART = [  # (Schlüssel, Bezeichnung)
