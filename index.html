@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Walking München</title>
-<meta name="description" content="Alle Spaziergänge durch München auf einer Karte – Zeitreise, Abdeckung, Statistiken.">
+<meta name="description" content="Alle Spaziergänge durch München auf einer Karte – Tag für Tag, Abdeckung des Wegenetzes und Statistik.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 26 C10 10 16 24 27 6' fill='none' stroke='%23e8590c' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -42,6 +42,9 @@ h1 { font-size: 20px; margin: 0 0 2px; letter-spacing: -.01em; }
 .kpi { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
 .kpi b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
 .kpi span { color: var(--muted); font-size: 12px; }
+/* Minikarten in den Tabellen: Farben je Hell/Dunkel */
+:root { --mm-fill: #fff; --mm-edge: #868e96; --mm-hl: #000; }
+@media (prefers-color-scheme: dark) { :root { --mm-fill: #4a4a48; --mm-edge: #2f2f2e; --mm-hl: #ecebe8; } }
 nav { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 2; }
 nav button { flex: 1; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; padding: 10px 4px; border-bottom: 2px solid transparent; cursor: pointer; }
 nav button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); }
@@ -66,12 +69,22 @@ h2:first-child { margin-top: 0; }
 #t-dicht tr[data-v] { cursor: pointer; }
 #t-dicht tr[data-v]:hover td { color: var(--accent); }
 .row { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+#pos { color: var(--ink); font-weight: 600; font-size: 15px; text-align: center; }
 input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 6px; }
 .btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 .btn:hover { border-color: var(--muted); }
-.now { background: var(--accent-soft); border-radius: 10px; padding: 12px 14px; margin-top: 10px; }
-.now .date { font-weight: 700; font-size: 16px; }
-.now .meta { color: var(--muted); font-variant-numeric: tabular-nums; }
+.btn.back { display: block; margin: 8px 0 2px; font-size: 13px; padding: 4px 12px; color: var(--accent); border-color: var(--accent); }
+/* Abspielen hervorheben */
+#play { background: var(--accent); border-color: var(--accent); color: #fff; }
+#play:hover { border-color: var(--accent); filter: brightness(1.08); }
+.btn.back[hidden] { display: none; }
+.now { position: relative; background: var(--accent-soft); border-radius: 10px; padding: 10px 14px 10px; margin-top: 10px; }
+.now .date { display: flex; gap: 10px; padding-right: 22px; font-weight: 700; font-size: 15px; }
+.now .date .km { margin-left: auto; font-variant-numeric: tabular-nums; }
+.now .meta { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.now .linkbtn { margin-top: 4px; font-size: 13px; padding: 0; }
+.now-x { position: absolute; top: 6px; right: 8px; border: 0; background: none; color: var(--muted); font: 20px/1 system-ui, sans-serif; cursor: pointer; padding: 2px 4px; }
+.now-x:hover { color: var(--ink); }
 .legend { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 8px; }
 .legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 .legend label { cursor: pointer; user-select: none; }
@@ -87,6 +100,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 6px
 .hbars b { font-weight: 600; }
 .hbars .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+h2 .hb { text-transform: none; letter-spacing: 0; font-weight: 400; white-space: nowrap; }   /* Grundlage hinter der Überschrift, z. B. (ohne Wiederholung) */
+#z-bt, #z-osm, #s-wd { margin-top: 18px; }
+#z-osm .cmodes + h2 { margin-top: 16px; }
+.hbars .rest { color: var(--muted); cursor: help; }
 /* kleines ⓘ mit Erklärung beim Überfahren (oder Antippen) */
 .info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 6px;
   border: 1px solid var(--muted); border-radius: 50%; font: 700 11px/1 system-ui, sans-serif; color: var(--muted); cursor: help; vertical-align: 1px; }
@@ -95,6 +112,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 6px
   background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
   font: 400 12.5px/1.45 system-ui, sans-serif; text-align: left; white-space: normal; cursor: default; }
 .info:hover .tip, .info:focus .tip { display: block; }
+.info.down .tip { bottom: auto; top: 24px; right: auto; left: -190px; width: 280px; }   /* oben im Seitenbereich: nach unten aufklappen */
 /* Zeitreise: Bezirksteile des Tages; Hover umrandet den Bezirksteil auf der Karte */
 #zb-list span[data-v] { cursor: default; }
 #z-osm .hbars [data-c] { cursor: default; }
@@ -113,23 +131,27 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 6px
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 td, th { padding: 5px 0; text-align: right; border-bottom: 1px solid var(--line); }
 td + td, th + th { padding-left: 8px; }
-#t-bez tr[data-v] { cursor: pointer; }
-#t-bez tr.sel td { color: var(--accent); font-weight: 600; }
+:is(#t-bez, #t-osm) tr[data-v] { cursor: pointer; }
+:is(#t-bez, #t-osm) tr.sel td { color: var(--accent); font-weight: 600; }
 .area-pick { display: flex; gap: 6px; margin: 0 0 10px; }
 .area-pick select { flex: 1 1 0; min-width: 0; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .area-pick select[hidden] { display: none; }
-#t-bez tr[data-v]:hover td { color: var(--accent); }
+:is(#t-bez, #t-osm) tr[data-v]:hover td { color: var(--accent); }
 td:first-child, th:first-child { text-align: left; }
-#t-bez .bzw { display: flex; align-items: center; }   /* Nummer, Minikarte, Name; lange Bezirksteil-Namen brechen neben der Minikarte um */
-#t-bez .bzw > * { flex: none; }
-#t-bez .bzw > span:last-child { flex: 0 1 auto; min-width: 0; }
-#t-bez .k, #t-bez td + td { white-space: nowrap; }
-#t-bez { font-size: 13px; }
-#t-bez td + td, #t-bez th + th { padding-left: 5px; }   /* Platz für die längeren Bezirkskürzel */
-#t-bez .nr { display: inline-block; min-width: 2ch; text-align: right; margin-right: 3px; color: var(--muted); }
-#t-bez tr.sel .nr, #t-bez tr[data-v]:hover .nr { color: inherit; }
-#t-bez svg.mm { width: 23px; height: 20px; margin-right: 3px; overflow: visible; }
-#t-bez svg.mm .h { fill: #000; stroke: #000; stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }   /* 1 px nach außen größer, damit kleine Bezirke sichtbar bleiben */
+:is(#t-bez, #t-osm) .bzw { display: flex; align-items: center; }   /* Nummer, Minikarte, Name; lange Bezirksteil-Namen brechen neben der Minikarte um */
+:is(#t-bez, #t-osm) .bzw > * { flex: none; }
+:is(#t-bez, #t-osm) .bzw > span:last-child { flex: 0 1 auto; min-width: 0; }
+:is(#t-bez, #t-osm) .k, :is(#t-bez, #t-osm) td + td { white-space: nowrap; }
+:is(#t-bez, #t-osm) { font-size: 13px; }
+:is(#t-bez, #t-osm) td + td, :is(#t-bez, #t-osm) th + th { padding-left: 5px; }   /* Platz für die längeren Bezirkskürzel */
+:is(#t-bez, #t-osm) .nr { display: inline-block; min-width: 2ch; text-align: right; margin-right: 3px; color: var(--muted); }
+#t-osm.alle .nr { min-width: 4ch; text-align: left; margin-right: 1px; }   /* alle Bezirksteile: Nummer Bezirk.Teil */
+#t-osm.alle { font-size: 12px; }
+#t-osm.alle td + td, #t-osm.alle th + th { padding-left: 3px; }
+#t-osm.alle .bzw > span:last-child { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }   /* Silbentrennung statt Bruch mitten im Wort */
+:is(#t-bez, #t-osm) tr.sel .nr, :is(#t-bez, #t-osm) tr[data-v]:hover .nr { color: inherit; }
+:is(#t-bez, #t-osm) svg.mm { width: 23px; height: 20px; margin-right: 3px; overflow: visible; }
+:is(#t-bez, #t-osm) svg.mm .h { fill: var(--mm-hl); stroke: var(--mm-hl); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }   /* 1 px nach außen größer, damit kleine Bezirke sichtbar bleiben */
 th { color: var(--muted); font-weight: 500; font-size: 12px; }
 table.sortable th { cursor: pointer; user-select: none; white-space: nowrap; }
 table.sortable th:hover { color: var(--ink); }
@@ -138,13 +160,24 @@ table.sortable th[aria-sort="descending"]::after { content: ' ▼'; }
 /* Liste */
 .zview { display: flex; margin: 4px 0 12px; }
 .zview[hidden] { display: none; }
-#zmode { flex-wrap: nowrap; }
-#zmode button { white-space: nowrap; padding: 5px 8px; }
+.sview { display: flex; margin: 0 0 12px; }
+.sview button { flex: 1 1 0; white-space: nowrap; padding: 5px 6px; }
+ul.beob { margin: 6px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+ul.beob li { margin: 0 0 9px; }
+ul.beob li::marker { color: var(--accent); }
+ul.beob b { font-weight: 600; }
+ul.beob a { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+ul.beob a:hover { color: var(--accent); text-decoration-style: solid; }
+#zmode { flex: 1 1 auto; flex-wrap: nowrap; }   /* füllt die Zeile bis zum Abspielen-Knopf */
+#zmode button { flex: 1 1 auto; white-space: nowrap; padding: 5px 8px; }
 #play { min-width: 40px; }
 #slider.off { opacity: .35; }   /* Spaziergang ohne Datum gewählt: hat keinen Platz auf dem Regler */
 .zview button { flex: 1 1 0; }
-.tools { display: flex; gap: 8px; margin-bottom: 8px; }
-.tools input { flex: 1; min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.tools { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-bottom: 8px; }
+.chip { margin-right: auto; display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 14px; background: var(--accent-soft); font-size: 13px; }
+.chip[hidden] { display: none; }
+.chip button { border: 0; background: none; color: var(--muted); font: 16px/1 system-ui, sans-serif; cursor: pointer; padding: 0 4px; }
+.chip button:hover { color: var(--ink); }
 .tools select { font: inherit; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
 ul.walks { list-style: none; margin: 0; padding: 0; }
 ul.walks li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
@@ -168,6 +201,11 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
   #side { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); }
   header { padding: 12px 16px 6px; } h1 { font-size: 17px; }
   .kpis, nav, section { padding-left: 16px; padding-right: 16px; }
+  /* die vier Kacheln in einer Zeile, damit die Bedienung ohne Scrollen sichtbar bleibt */
+  .kpis { grid-template-columns: repeat(4, 1fr); gap: 6px; padding-bottom: 10px; }
+  .kpi { padding: 7px 8px; }
+  .kpi b { font-size: 16px; }
+  .kpi span { font-size: 11px; line-height: 1.25; display: block; }
 }
 </style>
 </head>
@@ -195,11 +233,12 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
     <div class="row">
       <div class="seg" id="zmode">
         <button data-v="all" aria-pressed="true" title="Die gesamte Strecke, mit Liste aller Spaziergänge">Alle</button>
-        <button data-v="cum" aria-pressed="false">Bis hierhin</button>
+        <button data-v="cum" aria-pressed="false">Bis hier</button>
         <button data-v="one" aria-pressed="false">Nur dieser Tag</button>
       </div>
       <button class="btn" id="play" title="Abspielen (Leertaste)" aria-label="Abspielen">▶︎</button>
     </div>
+    <button class="btn back" id="z-back" hidden>‹ Zurück</button>
     <div id="z-nav">
     <input type="range" id="slider" min="0" max="0" value="0" aria-label="Spaziergang wählen" title="Tag wählen – auch mit den Pfeiltasten ← →">
     <div class="row">
@@ -207,6 +246,7 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
       <span class="sub" id="pos">–</span>
       <button class="btn" id="next" aria-label="Nächster" title="Nächster Tag (→)">›</button>
     </div>
+    <div class="sub" id="pos-note" hidden style="text-align:center"></div>
     </div>
     <div class="seg zview" id="zview" hidden>
       <button data-v="tag" aria-pressed="true">Übersicht</button>
@@ -214,21 +254,21 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
     </div>
     <div id="v-liste" hidden>
       <div class="tools">
-        <input id="q" type="search" placeholder="Datum suchen, z. B. 2021-04">
-        <select id="sort">
+        <span class="chip" id="mon-chip" hidden><span id="mon-chip-t"></span><button type="button" id="mon-chip-x" title="Alle Spaziergänge zeigen" aria-label="Filter aufheben">×</button></span>
+        <select id="sort" aria-label="Sortierung">
           <option value="date-desc">Neueste</option>
           <option value="date-asc">Älteste</option>
           <option value="km-desc">Längste</option>
         </select>
       </div>
       <ul class="walks" id="list"></ul>
-      <p class="hint">Klick hebt den Spaziergang auf der Karte hervor (nochmal klicken: aufheben), Doppelklick zeigt ihn unter „Nur dieser Tag“.</p>
     </div>
     <div id="v-tag">
-    <div class="now" id="z-now">
-      <div class="date" id="z-date">–</div>
-      <div class="meta" id="z-meta">–</div>
-      <div class="meta" id="z-cum">–</div>
+    <div class="now" id="z-now" hidden>
+      <button type="button" class="now-x" id="z-x" title="Hervorhebung aufheben" aria-label="Hervorhebung aufheben">×</button>
+      <div class="date"><span id="z-date">–</span><span class="km" id="z-km"></span></div>
+      <div class="meta" id="z-meta"></div>
+      <button type="button" class="linkbtn" id="z-open">Nur diesen Tag zeigen ›</button>
     </div>
     <div id="z-bt" hidden>
       <h2 id="z-bt-h">Bezirksteile an diesem Tag</h2>
@@ -236,7 +276,6 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
       <p class="hint" id="zb-hint"></p>
     </div>
     <div id="z-osm" hidden>
-      <h2>Merkmal</h2>
       <div class="cmodes" id="zfeat">
         <div class="seg main">
           <button data-v="g" aria-pressed="true">Gebiet</button>
@@ -252,7 +291,7 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
       <div class="hbars" id="zh"></div>
       <p class="hint" id="zh-hint"></p>
     </div>
-    <p class="hint">Auf der Karte: <span style="color:#2f9e44">●</span> Start und <span style="color:#e03131">■</span> Ende jedes Abschnitts, Pfeile zeigen die Gehrichtung (Reihenfolge der Punkte in der GPX-Datei).</p>
+    <p class="hint" id="mark-hint" hidden>Auf der Karte: <span style="color:#2f9e44">●</span> Start und <span style="color:#e03131">■</span> Ende jedes Abschnitts, Pfeile zeigen die Gehrichtung (Reihenfolge der Punkte in der GPX-Datei).</p>
     </div>
   </section>
 
@@ -273,8 +312,8 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
         <button data-v="heat" aria-pressed="false" class="heatbtn">Heatmap</button>
       </div>
     </div>
-    <label class="abw" id="abw-row" hidden title="Begehbare OSM-Wege, an denen noch kein Spaziergang vorbeiführt – aufgeteilt nach dem gewählten Merkmal">
-      <input type="checkbox" id="abw"> Nicht gegangene Wege</label>
+    <label class="abw" id="abw-row" hidden>
+      <input type="checkbox" id="abw"> Nicht gegangene Wege<span class="info down" id="abw-info" tabindex="0" aria-label="Erklärung">i<span class="tip" role="tooltip" id="abw-tip">Wege in OSM, an denen noch kein Spaziergang höchstens 12 m entfernt vorbeiführt – aufgeteilt nach dem gewählten Merkmal.</span></span></label>
     <div id="leg-heat" hidden>
       <p class="hint">Dichte des eigenen Wegenetzes: jede Strecke zählt nur einmal, egal wie oft gegangen. Hell = engmaschig abgegangen. Die Farbskala passt sich der Zoomstufe an.</p>
       <h2>Dichteste Bezirksteile</h2>
@@ -283,7 +322,7 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
     </div>
     <div id="leg-year">
       <div class="legend col" id="legend"></div>
-      <p class="hint">Jahre an- und abwählen, um zu sehen, welche Ecken wann dazukamen.</p>
+      <p class="hint">Jeder Weg in der Farbe des Jahres, in dem er zum ersten Mal gegangen wurde (km ohne Wiederholung). Jahre an- und abwählen, um zu sehen, welche Ecken wann dazukamen.</p>
     </div>
     <div id="leg-freq" hidden>
       <div class="legend col" id="flegend"></div>
@@ -301,7 +340,13 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
   </section>
 
   <section id="stats">
+    <div class="seg sview" id="sview">
+      <button data-v="zahlen" aria-pressed="true">Zahlen</button>
+      <button data-v="osm" aria-pressed="false" title="Gegangene Wege verglichen mit dem Wegenetz in OpenStreetMap">OSM-Abgleich</button>
+      <button data-v="beob" aria-pressed="false">Beobachtungen</button>
+    </div>
     <div class="area-pick" hidden></div>
+    <div id="sv-zahlen">
     <div id="s-bez" hidden>
       <h2 id="t-bez-h">Stadtbezirke</h2>
       <table id="t-bez"></table>
@@ -311,15 +356,30 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
     <svg class="chart" id="c-month"></svg>
     <h2 id="t-year-h">Pro Jahr</h2>
     <table id="t-year"></table>
-    <p class="hint" id="t-year-hint" hidden>Im gewählten Gebiet: km mit und ohne Wiederholung (Neu), Tage = Spaziergänge mit mindestens 100 m darin, Ø km je solchem Tag.</p>
+    <p class="hint" id="t-year-hint" hidden>Im gewählten Gebiet: km mit und ohne Wiederholung (Neu), Spaziergänge mit mindestens 100 m darin, Ø km je solchem Spaziergang.</p>
     <div id="s-wd">
       <h2>Nach Wochentag</h2>
       <svg class="chart" id="c-wd"></svg>
     </div>
+    </div>
+    <div id="sv-osm" hidden>
+      <div class="seg sview" id="osmeb">
+        <button data-v="bz" aria-pressed="true">Stadtbezirke</button>
+        <button data-v="bt" aria-pressed="false" title="Alle 108 Bezirksteile in einer Tabelle">Alle Bezirksteile</button>
+      </div>
+      <div class="legend" id="abg-leg"></div>
+      <h2 id="t-osm-h">Stadtbezirke</h2>
+      <table id="t-osm"></table>
+      <p class="hint" id="t-osm-hint">OSM = Wege laut OpenStreetMap im Gebiet, ohne Autobahnen, private Wege u. Ä. (Regeln wie bei „Nicht gegangene Wege“ unter Abdeckung). Nicht gegangen = davon kein Spaziergang höchstens 12 m entfernt, in km und als Anteil – darunter auch viele Wege, die gar nicht öffentlich zugänglich sind (Betriebs-, Bahn-, Klinik-, Schulgelände …). Ohne OSM = gegangene Strecke (ohne Wiederholung), neben der in OSM kein Weg eingetragen ist – Kandidaten zum Nachtragen in OSM. Spaltenkopf anklicken sortiert, Zeile anklicken wählt das Gebiet aus.</p>
+    </div>
+    <div id="sv-beob" hidden>
+      <h2>Beobachtungen für ganz München</h2>
+      <ul class="beob" id="beob"></ul>
+    </div>
   </section>
 
 
-  <footer>Daten: <span id="gen">–</span> · Karte © OpenStreetMap-Mitwirkende</footer>
+  <footer>Stand <span id="gen">–</span> · © OpenStreetMap-Mitwirkende</footer>
 </aside>
 <div id="map"></div>
 
@@ -361,6 +421,12 @@ const fmtDate = (d, long) => {
     : { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 const fmtDur = m => m == null ? '' : (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`);
+const fmtTag = d => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });   // 07.11.2026
+// nachgetragen = Stücke ohne Zeitstempel; „Tag vermutet“, wenn sie nur nach der Nähe zu diesem Tag zugeordnet sind (build.py)
+const nachgetragen = w => !w.add ? '' : !w.vermutet ? `${fkm(w.add)} nachgetragen`
+  : w.vermutet >= w.add - .005 ? `${fkm(w.add)} nachgetragen, Tag vermutet` : `${fkm(w.add)} nachgetragen, davon ${fkm(w.vermutet)} mit vermutetem Tag`;
+// eine Zeile je Spaziergang – gleich in der Liste und in der Karte des hervorgehobenen Spaziergangs
+const walkMeta = w => [w.t && `Start ${w.t}`, fmtDur(w.min), w.n > 1 && `${w.n} Abschnitte`, w.new != null && `${fkm(w.new)} neu`, w.d && nachgetragen(w)].filter(Boolean).join(' · ');
 const yearColor = y => css('--y' + y) || css('--y0');
 
 // ---------- Karte ----------
@@ -380,6 +446,7 @@ const renderer = L.canvas({ padding: .5, tolerance: 6 });
 map.createPane('grenze').style.zIndex = 350;
 map.createPane('heat').style.zIndex = 390;   // Heatmap unter den Wegen (overlayPane = 400)
 map.getPane('grenze').style.pointerEvents = 'none';
+let GRENZE_BOUNDS = null;   // Umriss der Stadt – „Ganz München“ zoomt darauf
 async function loadGrenze() {
   try {
     const r = await fetch('grenze.json', { cache: 'no-cache' });
@@ -389,6 +456,7 @@ async function loadGrenze() {
     const layer = L.polyline(g.rings.map(r => { const o = offsetRing(decode(r), 10); return [...o, o[0]]; }), { pane: 'grenze', renderer: L.svg({ pane: 'grenze' }), interactive: false,
       color: dark ? '#ced4da' : '#495057', weight: 2.5, opacity: .8, dashArray: '8 6', lineJoin: 'round' }).addTo(map);
     layersCtl.addOverlay(layer, 'Stadtgrenze ' + g.name);
+    GRENZE_BOUNDS = layer.getBounds();
   } catch { /* ohne Grenze weiter */ }
 }
 loadGrenze();
@@ -434,11 +502,11 @@ function styleFor(w) {
     // Besonderheiten sind selten – die übrigen Wege dezent als Orientierung darunter
     if (s.cmode === 'x') return { color: dark ? '#e9ecef' : '#1d1d1b', weight: 1, opacity: .25 };
     if (s.cmode === 'freq') return freqOff.has('1') ? null : { color: css('--f1'), weight: 1.6, opacity: .7 };   // 1× = die eigenen Wege selbst
-    if (yearOff.has(String(w.y))) return null;
-    return { color: yearColor(w.y), weight: 2, opacity: .75 };
+    return null;   // Jahr: eigene Ebenen je Spaziergang (newLayer), nur was damals zum ersten Mal gegangen wurde
   }
   // Statistik / Liste: alles dezent, Auswahl hervorgehoben
   if (w === s.sel) return { color: css('--accent'), weight: 5, opacity: 1 };
+  if (s.tab === 'stats' && s.sview === 'osm') return abgOff.has('eigen') ? null : { color: css('--trail'), weight: 1.4, opacity: .4 };   // OSM-Abgleich: die beiden Abweichungen obenauf
   return { color: css('--trail'), weight: 1.6, opacity: s.sel ? .25 : .6 };
 }
 function redraw() {
@@ -449,6 +517,14 @@ function redraw() {
     if (!map.hasLayer(w.layer)) w.layer.addTo(map);
   }
   drawDayMarks(markedWalk());
+  $('mark-hint').hidden = !markedWalk();   // Hinweis zu Start/Ende/Pfeilen nur, wenn sie gezeichnet sind
+  const wantYear = state.tab === 'karte' && state.cmode === 'year';
+  for (const w of W) {
+    const want = wantYear && !yearOff.has(String(w.y));
+    if (want && !w.newLayer) w.newLayer = newLayer(w);
+    if (!w.newLayer) continue;
+    if (want && !map.hasLayer(w.newLayer)) w.newLayer.addTo(map); if (!want && map.hasLayer(w.newLayer)) map.removeLayer(w.newLayer);
+  }
   const cur = state.tab === 'zeit' ? curW() : state.sel;
   if (cur && map.hasLayer(cur.layer)) cur.layer.bringToFront();
   const wantFreq = state.tab === 'karte' && state.cmode === 'freq';
@@ -472,6 +548,15 @@ function redraw() {
     const want = state.tab === 'karte' || state.tab === 'stats';
     if (want) setAreaMaskOff(state.tab === 'stats' ? 0 : 10);   // Statistik: genaue Grenze, Abdeckung: 10 m nach außen
     if (want && !map.hasLayer(areaMask)) areaMask.addTo(map); if (!want && map.hasLayer(areaMask)) map.removeLayer(areaMask);
+  }
+  // Statistik → OSM-Abgleich: nicht gegangene Wege und gegangene Strecke ohne Weg in OSM
+  const wantAbg = state.tab === 'stats' && state.sview === 'osm';
+  if (wantAbg) baueAbg();
+  for (const k of ['ng', 'ohne']) {
+    const l = abgLayers[k]; if (!l) continue;
+    const want = wantAbg && !abgOff.has(k);
+    if (want && !map.hasLayer(l)) l.addTo(map); if (!want && map.hasLayer(l)) map.removeLayer(l);
+    if (want) l.bringToFront();
   }
   const wantLuecke = abw;
   $('leg-luecke').hidden = !wantLuecke;
@@ -542,6 +627,7 @@ function tuneHeat() {
 
 // ---------- Zeitreise ----------
 function setIdx(i, fly) {
+  vergissRueckweg();
   state.idx = Math.max(0, Math.min(dated.length - 1, i));
   state.undated = null;
   showWalk(dated[state.idx], fly);
@@ -552,22 +638,15 @@ function selectWalk(w, fly, fromList) {
   if (w.di != null) { state.idx = w.di; state.undated = null; } else state.undated = w;
   showWalk(w, fly, fromList);
 }
-// Gesamt: Kennzahlen und Merkmale der gesamten Strecke, Liste aller Spaziergänge
-// Text der Tageskarte ohne das, was die vier Kacheln oben schon zeigen
-// (Bis hierhin: Summen bis hier; Nur dieser Tag: km, km neu, Abschnitte, Gehzeit)
-function dayMeta(w, mode) {
-  const own = mode !== 'one';
-  return [own && fkm(w.km), own && w.min && fmtDur(w.min), w.t && `Start ${w.t} Uhr`, w.add && `${fkm(w.add)} nachgetragen`, own && w.new != null && `${fkm(w.new)} neue Wege`].filter(Boolean).join(' · ');
-}
-const setText = (id, t) => { $(id).textContent = t; $(id).hidden = !t; };
 function showGesamt(fromList) {
-  // Alle: Summen stehen in den Kacheln oben – die Karte zeigt nur den in der Liste hervorgehobenen Spaziergang
+  // Alle: Summen stehen in den Kacheln oben – die Karte zeigt den hervorgehobenen Spaziergang wie in der Liste
   const g = state.gsel;
   $('z-now').hidden = !g;
   if (g) {
-    setText('z-date', g.d ? fmtDate(g.d, true) : 'Ohne Datum');
-    setText('z-meta', dayMeta(g, 'all'));
-    setText('z-cum', 'Hervorgehoben – Doppelklick in der Liste zeigt ihn unter „Nur dieser Tag“');
+    $('z-date').textContent = g.d ? fmtDate(g.d, true) : 'Ohne Datum';
+    $('z-km').textContent = fkm(g.km);
+    $('z-meta').textContent = walkMeta(g);
+    $('z-meta').hidden = !$('z-meta').textContent;
   }
   $('z-bt').hidden = true;
   showOsmDay(null);
@@ -590,15 +669,13 @@ function applyMode(fly, fromSel = true) {
 function showWalk(w, fly, fromList) {
   $('slider').value = state.idx;
   $('slider').classList.toggle('off', !!state.undated);
-  $('z-now').hidden = false;
-  setText('z-date', w.d ? fmtDate(w.d, true) : 'Ohne Datum');
-  setText('z-meta', dayMeta(w, state.zmode));
+  $('z-now').hidden = true;   // keine Tageskarte: die Zahlen stehen in den Kacheln, das Datum zwischen ‹ ›
   showOsmDay(w);
   showBtDay(w);
-  setText('z-cum', !w.d ? 'Nicht einem Tag zugeordnete Wegstücke (über die Liste unter „Alle“ wählbar)'
-    : state.zmode === 'one' ? `Bis hier: ${nf0.format(w.cum)} km in ${state.idx + 1} Spaziergängen` + (w.cumNew != null ? `, davon ${nf0.format(w.cumNew)} km ohne Wiederholung` : '')
-    : '');   // Bis hierhin: steht in den Kacheln
-  $('pos').textContent = w.d ? `${state.idx + 1} / ${dated.length}` : 'ohne Datum';
+  $('pos').textContent = w.d ? fmtDate(w.d, true) : 'Ohne Datum';
+  $('pos').title = w.d ? `Tag ${state.idx + 1} von ${dated.length}` : 'Nicht einem Tag zugeordnete Wegstücke';
+  $('pos-note').textContent = w.vermutet ? `${fkm(w.vermutet)} ohne Zeitstempel – nach der Lage diesem Tag zugeordnet (vermutet)` : '';
+  $('pos-note').hidden = !w.vermutet;
   history.replaceState(null, '', w.d ? '#' + w.d : location.pathname + location.search);
   markList(fromList);
   redraw();
@@ -701,7 +778,7 @@ function showBtDay(w) {
   const max = Math.max(...list.map(e => e[1]), 0), all = OSM.bezirke['10'];
   const nNeu = list.filter(([q]) => q.r.first === w.d).length;
   const bisher = all.filter(r => r.first && r.first <= w.d).length;
-  $('z-bt-h').textContent = `Bezirksteile an diesem Tag (${list.length})`;
+  $('z-bt-h').textContent = `Bezirksteile · ${w.d ? 'an diesem Tag' : 'ohne Datum'} (${list.length})`;
   $('zb-list').innerHTML = list.length ? list.map(([q, v]) =>
     `<span data-v="10:${q.j}" title="Stadtbezirk ${bzLabel(OSM.bezirke['9'][q.r.bz] || {})}">${bzLabel(q.r)}${q.r.first === w.d ? '<span class="neu" title="An diesem Tag zum ersten Mal betreten">neu</span>' : ''}</span>` +
     `<span class="t"><i style="width:${(v / max * 100).toFixed(1)}%;background:var(--bar)"></i></span><span class="v">${fkm(v)}</span>`).join('')
@@ -713,45 +790,33 @@ function showBtDay(w) {
 }
 
 // ---------- Abdeckung ----------
-// km je Jahr – für ganz München aus data.json, im gewählten Bezirk aus den
-// Wegabschnitten, deren Mitte im Gebiet liegt (Punkt-in-Polygon, gerade/ungerade Regel)
-// km je Spaziergang im gewählten Gebiet (Map: Spaziergang → km); ohne Gebiet: null.
-// Ergebnis wird je Gebiet zwischengespeichert, Jahre und Monate nutzen es gemeinsam.
-let areaKmCache = { key: null, map: null };
-function kmPerWalkInArea() {
-  const r = areaRow(); if (!r) return null;
-  const key = `${state.area.lvl}:${state.area.k}`;
-  if (areaKmCache.key !== key) areaKmCache = { key, map: kmPerWalk(r.rings.map(decode)) };
-  return areaKmCache.map;
-}
-function kmByYear() {
-  const out = {}, m = kmPerWalkInArea();
-  for (const w of W) { const km = m ? m.get(w) || 0 : w.km; if (km) out[w.y] = (out[w.y] || 0) + km; }
+// Jahr: km, die in diesem Jahr zum ersten Mal gegangen wurden (ohne Wiederholung) – ganz München aus data.json,
+// im gewählten Gebiet aus osm.json (j: [km, km neu, Spaziergänge] je Jahr), also dieselben Zahlen wie „Pro Jahr“ unter Statistik
+function newKmByYear() {
+  const r = areaRow(), out = {};
+  if (r) { for (const [j, v] of Object.entries(r.j || {})) out[j === 'ohne' ? 0 : +j] = v[1]; return out; }
+  for (const w of W) out[w.y] = (out[w.y] || 0) + (w.new || 0);
   return out;
 }
-function kmPerWalk(rings) {
-  const out = new Map();
-  const b = L.latLngBounds(rings.flat());
-  const inside = (la, lo) => {
-    if (!b.contains([la, lo])) return false;
-    let c = false;
-    for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-      const [ai, oi] = r[i], [aj, oj] = r[j];
-      if ((ai > la) !== (aj > la) && lo < (oj - oi) * (la - ai) / (aj - ai) + oi) c = !c;
-    }
-    return c;
-  };
-  const kx = MX / 1000, ky = MY / 1000;
-  for (const w of W) {
-    if (!w.bounds.intersects(b)) continue;
-    let km = 0;
-    for (const l of w.lines) for (let i = 1; i < l.length; i++) {
-      const [a1, o1] = l[i - 1], [a2, o2] = l[i];
-      if (inside((a1 + a2) / 2, (o1 + o2) / 2)) km += Math.hypot((o2 - o1) * kx, (a2 - a1) * ky);
-    }
-    if (km) out.set(w, km);
-  }
+// Karte „Jahr“: je Spaziergang nur die Kanten, die damals zum ersten Mal gegangen wurden (nl in data.json:
+// 1 = alle, 0 = keine, sonst Lauflängen neu/nicht neu im Format der Encoded Polylines)
+function runLengths(str) {
+  const out = []; let i = 0;
+  while (i < str.length) { let b, s = 0, r = 0; do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32); out.push(r); }
   return out;
+}
+function newLayer(w) {
+  const parts = [];
+  w.lines.forEach((l, s) => {
+    const f = w.nl ? w.nl[s] : 1;
+    if (f === 1) { parts.push(l); return; }
+    if (!f) return;
+    let e = 0, neu = true;
+    for (const n of runLengths(f)) { if (neu && n) parts.push(l.slice(e, e + n + 1)); e += n; neu = !neu; }
+  });
+  const layer = L.polyline(parts, { renderer, interactive: true, lineCap: 'round', lineJoin: 'round', color: yearColor(w.y), weight: 2, opacity: .85 });
+  walkEvents(layer, w);
+  return layer;
 }
 let years = [];
 function buildLegend() {
@@ -760,7 +825,7 @@ function buildLegend() {
   renderYearLegend();
 }
 function renderYearLegend() {
-  const r = areaRow(), km = kmByYear();
+  const km = newKmByYear();
   // wie bei Gebiet/Wegart: Kästchen schaltet einzeln, Klick auf den Namen zeigt nur dieses Jahr, „Alle auswählen“
   $('legend').innerHTML = alleBtn(yearOff) + years.map(y =>
     `<label><input type="checkbox" data-c="${y}" ${yearOff.has(String(y)) ? '' : 'checked'}><i style="background:${yearColor(y)}"></i>${y || 'Ohne Datum'}<span class="sub">${!km[y] ? '–' : fkm(km[y])}</span></label>`).join('');
@@ -775,7 +840,7 @@ function buildFreq() {
 }
 // Legende wie bei Gebiet/Wegart: Kästchen schaltet einzeln, Klick auf den Namen zeigt nur diese Stufe, „Alle auswählen“
 function buildFreqLegend() {
-  const kb = REP.km_by_count, km = c => Object.entries(kb).filter(([k]) => c === 4 ? +k >= 4 : +k === c).reduce((s, [, v]) => s + v, 0);
+  const r = areaRow(), kb = r?.f || REP.km_by_count, km = c => Object.entries(kb).filter(([k]) => c === 4 ? +k >= 4 : +k === c).reduce((s, [, v]) => s + v, 0);
   $('flegend').innerHTML = alleBtn(freqOff) + [[1, '1×'], [2, '2×'], [3, '3×'], [4, '4× und öfter']].map(([c, t]) =>
     `<label><input type="checkbox" data-c="${c}" ${freqOff.has(String(c)) ? '' : 'checked'}><i style="background:${freqCol(c)}"></i>${t}<span class="sub">${fkm(km(c))}</span></label>`).join('');
   legendPick($('flegend'), freqOff, ['1', '2', '3', '4']);
@@ -798,6 +863,7 @@ const alleBtn = off => `<button type="button" class="linkbtn" data-alle${off.siz
 function legendPick(el, off, all) {   // off: Set der ausgeblendeten Einträge, all: alle Einträge
   el.onchange = e => { const c = e.target.dataset.c; if (!c) return; e.target.checked ? off.delete(c) : off.add(c); redraw(); };
   el.onclick = e => {
+    const inf = e.target.closest('.info'); if (inf) { e.preventDefault(); inf.focus(); return; }   // ⓘ zeigt nur die Erklärung
     if (e.target.closest('[data-alle]')) { off.clear(); redraw(); return; }
     if (e.target.matches('label > i')) { e.preventDefault(); return; }   // Farbfeld: nicht klickbar
     const lb = e.target.closest('label'); if (!lb || e.target.matches('input')) return;
@@ -813,18 +879,22 @@ function buildOsmLegend(k) {
     `<label><input type="checkbox" data-c="${c}" ${osmOff[k].has(c) ? '' : 'checked'}><i style="background:${OSM_COL[k][c]};opacity:${OSM_DIM[k]?.[c] ?? 1}"></i>${L[c]}<span class="sub">${fkm(T[c])}</span></label>`).join('');
   legendPick($('olegend'), osmOff[k], Object.keys(L));
   $('ohint').textContent = k === 'w'
-    ? `Wegart laut OpenStreetMap (nächster Weg ≤ ${OSM.match_m} m). Stand der Karte: ${OSM.source}.`
+    ? `Wegart laut OpenStreetMap (nächster Weg ≤ ${OSM.match_m} m)${OSM.stand ? `, Stand der OSM-Daten: ${fmtTag(OSM.stand)}` : ''}.`
     : k === 'b'
-    ? `Belag des nächsten OSM-Wegs (≤ ${OSM.match_m} m) laut surface bzw. tracktype. Straßen, Gehwege, Fußgängerzonen und Treppen ohne Angabe gelten als befestigt.`
+    ? `Belag des nächsten Wegs in OSM (≤ ${OSM.match_m} m) laut surface bzw. tracktype. Straßen, Gehwege, Fußgängerzonen und Treppen ohne Angabe gelten als befestigt.`
     : k === 'x'
-    ? `Eigenschaft des nächsten OSM-Wegs (≤ ${OSM.match_m} m): Bahnsteig, Tunnel/unterirdisch, Innenraum/Passage, Brücke/Steg, Straßenquerung (Zebrastreifen, Ampel), eingeschränkter Zugang (z. B. nur Kunden, Anlieger). Treppen stehen unter Wegart.`
+    ? `Eigenschaft des nächsten Wegs in OSM (≤ ${OSM.match_m} m): Tunnel/unterirdisch, Innenraum/Passage, Brücke/Steg, Straßenquerung (Zebrastreifen, Ampel), eingeschränkter Zugang (z. B. nur Kunden, Anlieger). Treppen stehen unter Wegart.`
     : 'Fläche, durch die der Weg führt, laut OpenStreetMap. Bei Überlappung zählt die speziellere (z. B. Spielplatz vor Park). Straßenraum ohne eigene Fläche bekommt die nächste Fläche im Umkreis von 20 m, bevorzugt im selben Stadtbezirk.';
 }
 function hbars(el, L, totals, all, col) {   // L: Bezeichnungen je Eintrag, col: Balkenfarbe je Eintrag (sonst --bar)
-  const ent = Object.keys(L).filter(c => totals[c] >= .05).map(c => [c, totals[c]]).sort((a, b) => b[1] - a[1]);
-  const max = Math.max(...ent.map(e => e[1])), sum = Object.values(totals).reduce((a, v) => a + v, 0);
-  const f = fkm;
-  el.innerHTML = ent.map(([c, v]) => `<span data-c="${c}">${L[c]}</span><span class="t" data-c="${c}"><i style="width:${(v / max * 100).toFixed(1)}%;background:${col ? col(c) : 'var(--bar)'}"></i></span><span class="v" data-c="${c}" title="${nf1.format(v / sum * 100)} %${all ? ' · mit Wiederholungen ' + f(all[c] || 0) : ''}">${f(v)}</span>`).join('') +
+  const alle = Object.keys(L).filter(c => totals[c] > 0).map(c => [c, totals[c]]).sort((a, b) => b[1] - a[1]);
+  let ent = alle.filter(e => e[1] >= .05), rest = alle.filter(e => e[1] < .05);
+  if (rest.length === 1) { ent = alle; rest = []; }   // ein einzelner kleiner Eintrag: direkt zeigen
+  const restV = rest.reduce((a, e) => a + e[1], 0);
+  const max = Math.max(...ent.map(e => e[1]), restV), sum = Object.values(totals).reduce((a, v) => a + v, 0);
+  const f = fkm, bar = (v, c) => `<i style="width:${(v / max * 100).toFixed(1)}%;background:${c}"></i>`;
+  el.innerHTML = ent.map(([c, v]) => `<span data-c="${c}">${L[c]}</span><span class="t" data-c="${c}">${bar(v, col ? col(c) : 'var(--bar)')}</span><span class="v" data-c="${c}" title="${nf1.format(v / sum * 100)} %${all ? ' · mit Wiederholungen ' + f(all[c] || 0) : ''}">${f(v)}</span>`).join('') +
+    (rest.length ? `<span class="rest" title="${rest.map(([c, v]) => `${L[c]}: ${f(v)}`).join(', ')}">Übrige (${rest.length})</span><span class="t">${bar(restV, 'var(--muted)')}</span><span class="v">${f(restV)}</span>` : '') +
     `<b>Summe</b><span></span><b class="v">${f(sum)}</b>`;
 }
 // Zeitreise: eine Tabelle für das gewählte Merkmal (bleibt beim Blättern und beim Wechsel Bis hierhin / Nur dieser Tag erhalten)
@@ -835,29 +905,33 @@ const FREQ_L = { cum: { 1: '1×', 2: '2×', 3: '3×', 4: '4× und öfter' },
 const HL_HINT = 'Maus über einen Eintrag hebt die Strecken auf der Karte <span style="color:#e6007e;font-weight:600">pink</span> hervor.';
 const capFreq = o => { const r = {}; for (const [c, v] of Object.entries(o || {})) r[Math.min(+c, 4)] = (r[Math.min(+c, 4)] || 0) + v; return r; };
 let osmTotal = null;   // Gesamt: km ohne Wiederholung je Merkmal über alle Spaziergänge (auch ohne Datum)
+// Überschrift: Merkmal · Bezug, dahinter klein die Grundlage
+const featHead = (was, bezug, basis) => { $('z-osm-h').innerHTML = `${was} · ${bezug}${basis ? ` <span class="hb">(${basis})</span>` : ''}`; };
 function showOsmDay(w) {
   const f = state.zfeat, el = $('zh');
   el.dataset.k = f;
-  if (!w) {   // Gesamt
+  const einTag = !!w && state.zmode === 'one';
+  document.querySelector('#zfeat [data-v=freq]').textContent = einTag ? 'Zum wievielten Mal' : 'Wie oft';
+  if (!w) {   // Alle
     if (f === 'freq') {
       if (REP) hbars(el, FREQ_L.cum, capFreq(REP.km_by_count), null, freqCol); else el.innerHTML = '';
       $('zh-hint').textContent = `Gesamtes Wegenetz (jedes Wegstück einmal) nach Anzahl der Begehungen. Als derselbe Weg gilt, was höchstens ${REP?.tol ?? 3} m daneben liegt.`;
-      $('z-osm-h').textContent = 'Wie oft – gesamtes Wegenetz';
+      featHead('Wie oft', 'alle Spaziergänge');
     } else if (!OSM) {
-      el.innerHTML = ''; $('zh-hint').textContent = 'Die OSM-Auswertung (osm.json) fehlt oder lädt noch.'; $('z-osm-h').textContent = FEAT_NAME[f];
+      el.innerHTML = ''; $('zh-hint').textContent = 'Die OSM-Auswertung (osm.json) fehlt oder lädt noch.'; featHead(FEAT_NAME[f], 'alle Spaziergänge');
     } else {
       if (!osmTotal) { osmTotal = { g: {}, w: {}, b: {}, x: {} }; for (const x of W) for (const k of OK) for (const [c, v] of Object.entries(x.osm?.[k + 'n'] || {})) osmTotal[k][c] = (osmTotal[k][c] || 0) + v; }
       let o = osmTotal[f];
       if (f === 'x') o = Object.fromEntries(Object.entries(o).filter(([c]) => c !== 'keine'));
       hbars(el, OSM.labels[f], o);
-      $('z-osm-h').textContent = FEAT_NAME[f] + ' gesamt (ohne Wiederholung)';
+      featHead(FEAT_NAME[f], 'alle Spaziergänge', 'ohne Wiederholung');
       $('zh-hint').innerHTML = OSM.lines_walk ? HL_HINT : '';
     }
     $('z-osm').hidden = false;
     showOsmHl(osmHlKey);
     return;
   }
-  const cum = state.zmode === 'cum' && w.di != null && !state.undated;
+  const cum = state.zmode === 'cum' && w.di != null && !state.undated, bezug = cum ? 'bis hier' : w.d ? 'an diesem Tag' : 'ohne Datum';
   if (f === 'freq') {
     if (!w.vis) { el.innerHTML = ''; $('zh-hint').textContent = 'Für „Wie oft“ fehlen die Werte – build.py neu ausführen.'; }
     else {
@@ -866,17 +940,17 @@ function showOsmDay(w) {
         ? `Wegenetz bis zu diesem Tag (jedes Wegstück einmal) nach Anzahl der Begehungen bis dahin. Als derselbe Weg gilt, was höchstens ${REP?.tol ?? 3} m daneben liegt.`
         : 'Strecke dieses Tages danach, zum wievielten Mal sie gegangen wurde.';
     }
-    $('z-osm-h').textContent = cum ? 'Wie oft – Wegenetz bis hier' : 'Wie oft – an diesem Tag';
+    featHead(cum ? 'Wie oft' : 'Zum wievielten Mal', bezug);
   } else if (!OSM || !w.osm) {
     el.innerHTML = '';
     $('zh-hint').textContent = OSM ? 'Für diesen Spaziergang fehlen OSM-Werte – osm_analyse.py neu ausführen.' : 'Die OSM-Auswertung (osm.json) fehlt oder lädt noch.';
-    $('z-osm-h').textContent = FEAT_NAME[f];
+    featHead(FEAT_NAME[f], bezug);
   } else {
     let o = cum && osmCum ? osmCum[w.di][f] : w.osm[f] || {};
     if (f === 'x') o = Object.fromEntries(Object.entries(o).filter(([c]) => c !== 'keine'));   // wie unter Abdeckung: „ohne Besonderheit“ weglassen
     hbars(el, OSM.labels[f], o);
     if (!el.innerHTML.includes('data-c')) el.innerHTML = `<span class="sub" style="grid-column:1/-1">${f === 'x' ? 'Keine Besonderheiten' : 'Keine Werte'}</span>`;
-    $('z-osm-h').textContent = FEAT_NAME[f] + (cum ? ' bis hier (ohne Wiederholung)' : ' an diesem Tag');
+    featHead(FEAT_NAME[f], bezug, cum ? 'ohne Wiederholung' : 'mit Wiederholung');
     $('zh-hint').innerHTML = OSM.lines_walk ? HL_HINT : '';
   }
   $('z-osm').hidden = false;
@@ -932,6 +1006,7 @@ async function loadOsm() {
   if (OSM.labels.x) $('cmode-x').hidden = $('zfeat-x').hidden = false;
   if (OSM.bezirke) { buildAreaSelect(); buildBezTable(); }
   osmTotal = null;
+  if (state.sview !== 'zahlen') showSview();   // Statistik: Abgleich/Beobachtungen brauchen osm.json
   if (state.tab === 'zeit' && dated.length) { if (state.zmode === 'all') showGesamt(); else selectWalk(dayW()); } else redraw();
 }
 
@@ -974,7 +1049,7 @@ function miniMap(rows, key) {
   if (!defs) { defs = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); defs.id = 'mm-defs'; defs.setAttribute('width', 0); defs.setAttribute('height', 0); defs.style.position = 'absolute'; document.body.appendChild(defs); }
   // München weiß mit grauem Außenrand: erst alle Flächen mit breitem grauem Rand, darüber alle weiß – so verschwinden die inneren Grenzen.
   // Weiß reicht 1 px über die Stadtgrenze hinaus (wie der hervorgehobene Bezirk), der graue Rand liegt außen davor. Strichbreiten in Bildschirm-px.
-  defs.insertAdjacentHTML('beforeend', `<symbol id="${id}">${paths.map(d => `<path d="${d}" style="fill:#fff;stroke:#868e96;stroke-width:3.6px;stroke-linejoin:round" vector-effect="non-scaling-stroke"/>`).join('')}${paths.map(d => `<path d="${d}" style="fill:#fff;stroke:#fff;stroke-width:2px;stroke-linejoin:round" vector-effect="non-scaling-stroke"/>`).join('')}</symbol>`);
+  defs.insertAdjacentHTML('beforeend', `<symbol id="${id}">${paths.map(d => `<path d="${d}" style="fill:var(--mm-fill);stroke:var(--mm-edge);stroke-width:3.6px;stroke-linejoin:round" vector-effect="non-scaling-stroke"/>`).join('')}${paths.map(d => `<path d="${d}" style="fill:var(--mm-fill);stroke:var(--mm-fill);stroke-width:2px;stroke-linejoin:round" vector-effect="non-scaling-stroke"/>`).join('')}</symbol>`);
   const res = paths.map(d => `<svg class="mm" viewBox="0 0 ${W} ${H}" aria-hidden="true"><use href="#${id}"/><path class="h" d="${d}"/></svg>`);
   mmCache.set(key, res); return res;
 }
@@ -983,7 +1058,7 @@ let hoverArea = null;
 function showHoverArea(r) {
   if (hoverArea) { map.removeLayer(hoverArea); hoverArea = null; }
   if (!r?.rings) return;
-  hoverArea = L.polygon(r.rings.map(decode), { pane: 'bezirke', renderer: bezRenderer, interactive: false, color: css('--accent'), weight: 3, fillColor: css('--accent'), fillOpacity: .12 }).addTo(map);
+  hoverArea = L.polygon(r.rings.map(decode), { pane: 'bezirke', renderer: bezRenderer, interactive: false, color: css('--ink'), weight: 3, fillColor: css('--ink'), fillOpacity: .08 }).addTo(map);
 }
 const teilNr = r => (r.ref || '').replace(/^0+/, '').replace(/^\d+\./, '');   // Bezirksteil ohne Bezirksnummer: 18.1 → 1
 const bzLabel = r => {
@@ -1026,13 +1101,7 @@ function drawLuecke() {
     `<label><input type="checkbox" data-c="${c}" ${lueckeOff[k].has(c) ? '' : 'checked'}><i style="background:${OSM_COL[k][c]};opacity:${OSM_DIM[k]?.[c] ?? 1}"></i>${lab[c]}` +
     `<span class="sub" title="${pct(c)} % von ${fkm(N[c] || 0)}">${fkm(G[c])} · ${pct(c)} %</span></label>`).join('');
   legendPick($('llegend'), lueckeOff[k], Object.keys(lab));
-  // kurze Zeile; die ausführliche Erklärung steht im ⓘ (beim Überfahren oder Antippen)
-  const tip = `Begehbare OSM-Wege ${ar ? 'in ' + bzLabel(ar) : 'in München'}, an denen kein Spaziergang höchstens ${LUECKE.match_m} m entfernt vorbeiführt.<br><br>` +
-    `Prozent = Anteil an allen Wegen ${{ w: 'dieser Wegart', b: 'mit diesem Belag', x: 'mit dieser Besonderheit' }[k] || 'in diesem Gebiet'}.<br><br>` +
-    (LUECKE.haupt_m ? `Hauptstraßen gelten bis ${LUECKE.haupt_m} m Abstand als gegangen (man geht am Rand); ab 3 Spuren je Richtung zählt jede Straßenseite einzeln.<br><br>` : '') +
-    'Nicht gezählt: Autobahnen, Hauptstraßen mit eigens erfassten oder ohne Gehwege, private Wege, Parkplatzgassen, Einfahrten. Stücke unter 10 m sind ausgeblendet.';
-  $('lhint').innerHTML = `${fkm(tg)} von ${fkm(tn)} nicht gegangen (${nf0.format(tn ? tg / tn * 100 : 0)} %)` +
-    `<span class="info" tabindex="0" aria-label="Erklärung">i<span class="tip" role="tooltip">${tip}</span></span>`;
+  $('lhint').textContent = `${fkm(tg)} von ${fkm(tn)} nicht gegangen (${nf0.format(tn ? tg / tn * 100 : 0)} %)`;
 }
 // Tabelle unter Statistik: ganz München → Stadtbezirke; Stadtbezirk/Bezirksteil gewählt → dessen Bezirksteile.
 // Klick auf eine Zeile wählt das Gebiet aus.
@@ -1044,7 +1113,8 @@ function buildBezTable() {
     : bt.map((r, j) => [r, `10:${j}`]).filter(([r]) => r.bz === bzK);
   const ganz = bzK == null ? null : OSM.bezirke['9'][bzK];
   const sum = f => rows.reduce((s, [r]) => s + r[f], 0);
-  const all = ganz || { km2: sum('km2'), kmn: sum('kmn'), min: sum('min') };
+  // Stadt gesamt: dieselben Quellen wie die Kacheln oben (sonst weichen die je Bezirk gerundeten Werte um 1 ab)
+  const all = ganz || { km2: sum('km2'), kmn: REP?.unique_km ?? sum('kmn'), min: W.reduce((a, w) => a + (w.min || 0), 0) };
   const sel = a ? `${a.lvl}:${a.k}` : '';
   const std = r => r.min != null ? `<td data-s="${r.min}">${fmtStd(r.min)}</td>` : '', hStd = rows[0]?.[0].min != null ? '<th title="Gehzeit in Stunden, anteilig nach Strecke">Std.</th>' : '';
   $('t-bez-h').textContent = ganz ? 'Bezirksteile von ' + (ganz.name || bzLabel(ganz)) : 'Stadtbezirke';
@@ -1061,6 +1131,213 @@ function buildBezTable() {
   };
   $('t-bez').onmouseleave = () => showHoverArea(null);
   $('s-bez').hidden = false;
+}
+// OSM-Abgleich auf der Karte: zwei Ebenen, Farben unabhängig von Abdeckung
+const ABG_COL = { eigen: 'var(--trail)', ng: '#f03e3e', ohne: '#be4bdb' }, ABG_TXT = { eigen: 'Gegangene Strecke', ng: 'Nicht gegangene Wege', ohne: 'Gegangen ohne Weg in OSM' }, ABG_K = ['eigen', 'ng', 'ohne'];
+const abgLayers = { ng: null, ohne: null }, abgOff = new Set();
+// herausgezoomt dünner, sonst wird die Stadt zur roten Fläche
+function abgDicke() {
+  const z = map.getZoom();
+  abgLayers.ng?.setStyle({ weight: z <= 12 ? 1 : z <= 14 ? 1.8 : 2.5 });
+  abgLayers.ohne?.setStyle({ weight: z <= 12 ? 2.5 : 3.5 });
+}
+map.on('zoomend', () => { if (state.tab === 'stats' && state.sview === 'osm') abgDicke(); });
+function baueAbg() {
+  const mk = (ls, k, w) => L.polyline(ls, { renderer, interactive: false, color: ABG_COL[k], weight: w, opacity: .9, lineCap: 'round' });
+  if (!abgLayers.ng && LUECKE) {
+    const ls = []; for (const t of ['lines', 'lines_u']) for (const x of Object.values(LUECKE.w?.[t] || {})) for (const e of x) ls.push(decode(e));
+    abgLayers.ng = mk(ls, 'ng', 2.5);
+  }
+  if (!abgLayers.ohne && OSM?.lines?.w?.keiner) abgLayers.ohne = mk(OSM.lines.w.keiner.map(decode), 'ohne', 3.5);
+  abgDicke();
+  const el = $('abg-leg');
+  if (!el.dataset.ok) {
+    el.dataset.ok = 1;
+    el.innerHTML = ABG_K.map(k => `<label><input type="checkbox" data-c="${k}" ${abgOff.has(k) ? '' : 'checked'}><i style="background:${ABG_COL[k]}"></i>${ABG_TXT[k]}` +
+      (k === 'ng' ? '<span class="info down" tabindex="0" aria-label="Erklärung">i<span class="tip" role="tooltip"></span></span>' : '') + '</label>').join('');
+    legendPick(el, abgOff, ABG_K);
+    const inf = el.querySelector('.info');
+    for (const ev of ['mouseenter', 'focus']) inf.addEventListener(ev, () => { inf.querySelector('.tip').innerHTML = lueckeTip(true); });
+  }
+  el.querySelectorAll('input').forEach(i => { i.checked = !abgOff.has(i.dataset.c); });
+}
+// ---------- Statistik: Ansichten Zahlen / OSM-Abgleich / Beobachtungen ----------
+state.sview = 'zahlen';
+function showSview() {
+  for (const v of ['zahlen', 'osm', 'beob']) $('sv-' + v).hidden = state.sview !== v;
+  document.querySelector('#stats .area-pick').style.display = state.sview === 'beob' ? 'none' : '';
+  if (state.sview === 'osm') { buildOsmTable(); if (!LUECKE) { loadLuecke(); lueckeLaden?.then(() => state.sview === 'osm' && buildOsmTable()); } }
+  if (state.sview === 'beob') { buildBeob(); if (!LUECKE) { loadLuecke(); lueckeLaden?.then(() => state.sview === 'beob' && buildBeob()); } }
+  redraw();   // Karte: OSM-Abgleich zeigt eigene Ebenen
+}
+const sumv = o => Object.values(o || {}).reduce((a, v) => a + v, 0);
+// OSM-Abgleich je Gebiet: OSM-Wegenetz, davon nicht gegangen, gegangen ohne OSM-Weg
+function osmVals(lvl, k) {
+  const r = OSM.bezirke[lvl][k], l = LUECKE?.bezirke?.[lvl]?.[k]?.w;
+  return { netz: l ? sumv(l.netz) : null, luecke: l ? sumv(l.luecke) : null, ohne: r.wn?.keiner || 0 };
+}
+state.osmEbene = 'bz';   // OSM-Abgleich: 'bz' = Stadtbezirke (bzw. Teile des gewählten Bezirks), 'bt' = alle Bezirksteile
+function buildOsmTable() {
+  if (!OSM?.bezirke?.['9']?.length) { $('t-osm').innerHTML = '<tr><td class="sub">Die OSM-Auswertung (osm.json) lädt noch …</td></tr>'; return; }
+  const a = state.area, bt = OSM.bezirke['10'] || [], alleBt = state.osmEbene === 'bt';
+  const bzK = !a || alleBt ? null : a.lvl === '9' ? a.k : bt[a.k]?.bz;
+  const rows = alleBt ? bt.map((r, j) => [r, '10', j]) : bzK == null ? OSM.bezirke['9'].map((r, k) => [r, '9', k]) : bt.map((r, j) => [r, '10', j]).filter(([r]) => r.bz === bzK);
+  const ganz = bzK == null ? null : OSM.bezirke['9'][bzK];
+  const vals = rows.map(([, l, k]) => osmVals(l, k));
+  const all = ganz ? osmVals('9', bzK) : { netz: LUECKE ? sumv(LUECKE.w.netz) : null, luecke: LUECKE ? sumv(LUECKE.w.luecke) : null, ohne: vals.reduce((s, v) => s + v.ohne, 0) };
+  const sel = a ? `${a.lvl}:${a.k}` : '';
+  const pct = v => v.netz ? v.luecke / v.netz * 100 : null;
+  const zk = x => (x < 10 ? nf1 : nf0).format(x);   // km ohne Einheit (steht im Kopf), damit die Tabelle in den Seitenbereich passt
+  const cells = (v, b) => { const t = x => b ? `<b>${x}</b>` : x;
+    return `<td data-s="${v.netz ?? ''}">${v.netz == null ? '…' : t(zk(v.netz))}</td><td data-s="${v.luecke ?? ''}">${v.luecke == null ? '…' : t(zk(v.luecke))}</td>` +
+      `<td data-s="${pct(v) ?? ''}">${pct(v) == null ? '…' : t(nf0.format(pct(v)))}</td><td data-s="${v.ohne}">${t(nf1.format(v.ohne))}</td>`; };
+  $('t-osm').classList.toggle('alle', alleBt);
+  $('t-osm-h').textContent = alleBt ? `Alle ${rows.length} Bezirksteile` : ganz ? 'Bezirksteile von ' + (ganz.name || bzLabel(ganz)) : 'Stadtbezirke';
+  const mm = ganz ? [] : miniMap(rows.map(([r]) => r), alleBt ? 'teile' : 'stadt');
+  // Nummer: Bezirk.Teil bei allen Bezirksteilen (sortierbar als Bezirk×100+Teil), sonst wie bisher
+  const nr = r => alleBt ? (r.ref || '').replace(/^0+/, '') : ganz ? teilNr(r) : (r.ref || '').replace(/^0+/, '');
+  const ns = r => { const [x, y] = (r.ref || '0').split('.'); return alleBt ? +x * 100 + (+y || 0) : ganz ? r.ref || r.name : +r.ref || 0; };
+  $('t-osm').innerHTML = `<tr><th>${ganz || alleBt ? 'Bezirksteil' : 'Bezirk'}</th><th title="Wege in OSM im Gebiet (km)">OSM<br>km</th><th title="Davon nicht gegangen (km) – nicht alle sind öffentlich zugänglich">nicht<br>geg. km</th><th title="Anteil nicht gegangen">nicht<br>geg. %</th><th title="Gegangen, aber kein Weg in OSM (km)">ohne<br>OSM km</th></tr>` +
+    rows.map(([r, l, k], i) => { const v = `${l}:${k}`;
+      const bzName = alleBt ? OSM.bezirke['9'][r.bz]?.name : '';
+      return `<tr data-v="${v}"${v === sel ? ' class="sel"' : ''}><td class="bzc" title="${bzLabel(r)}${bzName ? ' – Bezirk ' + bzName : ''}" data-s="${ns(r)}"><span class="bzw"><span class="nr">${nr(r)}</span>${mm[i] || ''}<span${ganz || alleBt ? '' : ' class="k"'}>${ganz || alleBt ? r.name : BZ_KURZ[+r.ref] || r.name}</span></span></td>${cells(vals[i])}</tr>`; }).join('') +
+    `<tr class="sum"${ganz ? ` data-v="9:${bzK}"` : ''}><td><b>${ganz ? 'Ganzer Bezirk' : 'Stadt gesamt'}</b></td>${cells(all, true)}</tr>`;
+  sortTable($('t-osm'));
+  $('t-osm').onclick = e => { const tr = e.target.closest('tr[data-v]'); if (tr) { showHoverArea(null); setArea(tr.dataset.v, true); } };
+  $('t-osm').onmouseover = e => {
+    const tr = e.target.closest('tr[data-v]'), v = tr?.dataset.v;
+    if (v === hoverArea?.v) return;
+    const [l, k] = (v || '').split(':'); showHoverArea(v ? OSM.bezirke[l]?.[k] : null); if (hoverArea) hoverArea.v = v;
+  };
+  $('t-osm').onmouseleave = () => showHoverArea(null);
+}
+// Rückweg, wenn man nach „Nur dieser Tag“ geschickt wurde: Knopf unter den Anzeige-Knöpfen,
+// bis man dort selbst etwas tut (Datum oder Anzeige wechseln, abspielen, Tab wechseln, Strecke anklicken)
+let rueckweg = null;
+function merkeRueckweg(quelle) {
+  rueckweg = { quelle, tab: state.tab, sview: state.sview, osmEbene: state.osmEbene, area: state.area ? `${state.area.lvl}:${state.area.k}` : '',
+    zmode: state.zmode, zview: state.zview, gsel: state.gsel, idx: state.idx, undated: state.undated,
+    scroll: $('side').scrollTop, center: map.getCenter(), zoom: map.getZoom() };
+}
+function zeigeRueckweg() {
+  if (!rueckweg) return;
+  // nach einem Klick auf die Karte der Statistik immer „zur Statistik“ (es geht in die Ansicht zurück, die offen war)
+  const z = rueckweg.tab === 'stats' ? (rueckweg.quelle === 'karte' ? 'zur Statistik' : { zahlen: 'zur Statistik', osm: 'zum OSM-Abgleich', beob: 'zu den Beobachtungen' }[rueckweg.sview])
+    : rueckweg.tab === 'zeit' ? (rueckweg.zview === 'liste' ? 'zur Liste' : 'zu „Alle“') : rueckweg.tab === 'karte' ? 'zur Abdeckung' : '';
+  $('z-back').textContent = '‹ Zurück ' + z; $('z-back').hidden = false;
+}
+function vergissRueckweg() { if (!rueckweg) return; rueckweg = null; $('z-back').hidden = true; }
+function zurueck() {
+  const b = rueckweg; vergissRueckweg(); if (!b) return;
+  togglePlay(false); showOsmHl(null);
+  // Spaziergänge wieder so wie vorher, auch wenn es in einen anderen Tab zurückgeht
+  state.zmode = b.zmode; setSeg('zmode', b.zmode); state.zview = b.zview; setSeg('zview', b.zview);
+  state.gsel = b.gsel; state.idx = b.idx; state.undated = b.undated; state.prevZmode = b.zmode;
+  applyMode(false);
+  if (b.tab === 'stats') {
+    setTab('stats'); state.sview = b.sview; setSeg('sview', b.sview); state.osmEbene = b.osmEbene; setSeg('osmeb', b.osmEbene);
+    setArea(b.area, false); showSview();
+  } else if (b.tab !== 'zeit') setTab(b.tab);
+  map.setView(b.center, b.zoom, { animate: false });
+  requestAnimationFrame(() => { $('side').scrollTop = b.scroll; });
+}
+$('z-back').onclick = zurueck;
+// Spaziergang unter Spaziergänge → „Nur dieser Tag“ öffnen (mit Rückweg)
+function openDay(w, quelle) {
+  merkeRueckweg(quelle);
+  togglePlay(false);
+  state.zmode = 'one'; setSeg('zmode', 'one'); showOsmHl(null);
+  if (w.di != null) { state.idx = w.di; state.undated = null; } else state.undated = w;
+  setTab('zeit'); applyMode(true);
+  $('side').scrollTop = 0;
+  zeigeRueckweg();
+}
+// Links in den Beobachtungen: Tag → Nur dieser Tag, Bezirksteil → Statistik mit diesem Gebiet, Monat → Liste dieses Monats
+function beobKlick(e) {
+  const a = e.target.closest('a'); if (!a) return;
+  e.preventDefault();
+  if (a.dataset.tag) { const w = W.find(x => x.d === a.dataset.tag); if (w) openDay(w); }
+  else if (a.dataset.bt != null) {
+    state.sview = a.dataset.sv || 'zahlen'; setSeg('sview', state.sview);
+    setArea('10:' + a.dataset.bt, true); showSview();
+  } else if (a.dataset.mon) {
+    togglePlay(false);
+    state.zmode = 'all'; setSeg('zmode', 'all'); state.zview = 'liste'; setSeg('zview', 'liste');
+    setTab('zeit'); applyMode(false);
+    setMonat(a.dataset.mon);
+  }
+}
+// Beobachtungen: Stichpunkte für ganz München, aus denselben Daten wie die Kacheln
+const ORTE = [['Hamburg', 53.551, 9.994], ['Berlin', 52.52, 13.405], ['Paris', 48.857, 2.352], ['London', 51.507, -0.128], ['Rom', 41.903, 12.496],
+  ['Madrid', 40.417, -3.704], ['Lissabon', 38.722, -9.139], ['Stockholm', 59.329, 18.069], ['Athen', 37.984, 23.728], ['Moskau', 55.756, 37.617],
+  ['Reykjavík', 64.147, -21.943], ['Kairo', 30.044, 31.236], ['Dubai', 25.205, 55.271], ['Neu-Delhi', 28.614, 77.209], ['New York', 40.713, -74.006],
+  ['Chicago', 41.878, -87.63], ['Peking', 39.904, 116.407], ['Bangkok', 13.756, 100.502], ['Kapstadt', -33.925, 18.424], ['Tokio', 35.676, 139.65],
+  ['Rio de Janeiro', -22.907, -43.173], ['Sydney', -33.869, 151.209]];
+const luftlinie = (la, lo) => { const r = Math.PI / 180, a = 48.137 * r, b = la * r;
+  const h = Math.sin((b - a) / 2) ** 2 + Math.cos(a) * Math.cos(b) * Math.sin((lo - 11.575) * r / 2) ** 2; return 2 * 6371 * Math.asin(Math.sqrt(h)); };
+function buildBeob() {
+  if (!W.length) return;
+  const bt = OSM?.bezirke?.['10'] || [];
+  const li = [], b = x => `<b>${x}</b>`, WT = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const km = W.reduce((a, w) => a + w.km, 0), min = W.reduce((a, w) => a + (w.min || 0), 0), h = min / 60, uq = REP?.unique_km;
+  const fd = d => `<a href="#${d}" data-tag="${d}" title="Unter Spaziergänge → Nur dieser Tag zeigen">${fmtDate(d)}</a>`;   // Tag
+  const fb = (r, sv, x) => `<a href="#" data-bt="${bt.indexOf(r)}" data-sv="${sv}" title="In der Statistik auswählen">${x ?? b(r.name)}</a>`;   // Bezirksteil
+  // Zeit
+  const wo = h / 40;
+  li.push(`In Vollzeit (8 Stunden am Tag, 5 Tage die Woche) wären die ${b(nf0.format(h) + ' Stunden')} Gehen ${b(nf0.format(wo) + ' Arbeitswochen')} – rund ${b(nf1.format(wo / 4.33) + ' Monate')}.`);
+  // Strecke
+  const ort = ORTE.map(([n, la, lo]) => [n, luftlinie(la, lo)]).sort((x, y) => Math.abs(x[1] - km) - Math.abs(y[1] - km))[0];
+  li.push(`Die ${b(nf0.format(km) + ' km')} entsprechen etwa der Luftlinie von München nach ${b(ort[0])} (${nf0.format(ort[1])} km) – oder ${b(nf0.format(km / 40075 * 100) + ' %')} des Erdumfangs.`);
+  li.push(`Bei 75 cm Schrittlänge sind das rund ${b(nf1.format(km * 1000 / .75 / 1e6) + ' Millionen Schritte')}.`);
+  // Tempo und Durchschnitt
+  const mw = W.filter(w => w.min > 0), v = mw.reduce((a, w) => a + w.km, 0) / (mw.reduce((a, w) => a + w.min, 0) / 60);
+  li.push(`Im Schnitt ${b(fkm(km / W.length))} und ${b(fmtDur(Math.round(min / W.length)))} je Spaziergang, bei ${b(nf1.format(v) + ' km/h')} Gehtempo.`);
+  // Rekorde
+  const lang = [...dated].sort((x, y) => y.km - x.km)[0], neu = [...dated].sort((x, y) => (y.new || 0) - (x.new || 0))[0];
+  li.push(`Längster Spaziergang: ${b(fkm(lang.km))} am ${fd(lang.d)}${lang.min ? ` (${fmtDur(lang.min)})` : ''}. Die meisten neuen Wege an einem Tag: ${b(fkm(neu.new))} am ${fd(neu.d)}.`);
+  // Serien, Pausen und Startzeiten erst ab 1 km – kurze Stücke (z. B. 80 m auf dem Heimweg) sind keine Spaziergänge
+  const echt = dated.filter(w => w.km >= 1);
+  const tage = echt.map(w => Date.parse(w.d) / 864e5);
+  let serie = 1, best = 1, bestEnd = 0, pause = 0, pauseEnd = 0;
+  for (let i = 1; i < tage.length; i++) {
+    const g = tage[i] - tage[i - 1];
+    serie = g === 1 ? serie + 1 : 1; if (serie > best) { best = serie; bestEnd = i; }
+    if (g > pause) { pause = g; pauseEnd = i; }
+  }
+  li.push(`Längste Serie: ${b(best + ' Tage')} hintereinander (bis ${fd(echt[bestEnd].d)}). Längste Pause: ${b(nf0.format(pause - 1) + ' Tage')} ohne Spaziergang (bis ${fd(echt[pauseEnd].d)}). Gezählt ab 1 km.`);
+  // Wochentag, Uhrzeit, Monat
+  const wt = Array(7).fill(0); dated.forEach(w => wt[new Date(w.d + 'T12:00').getDay()]++);
+  const top = wt.indexOf(Math.max(...wt)), we = (wt[0] + wt[6]) / dated.length * 100;
+  li.push(`Am häufigsten unterwegs: ${b(WT[top] + 's')} (${wt[top]}-mal). ${b(nf0.format(we) + ' %')} der Spaziergänge fallen aufs Wochenende.`);
+  const st = echt.filter(w => w.t).sort((x, y) => x.t.localeCompare(y.t));
+  if (st.length) li.push(`Frühester Start: ${b(st[0].t + ' Uhr')} (${fd(st[0].d)}), spätester: ${b(st.at(-1).t + ' Uhr')} (${fd(st.at(-1).d)}), ebenfalls ab 1 km.`);
+  const mon = {}; dated.forEach(w => { const k = w.d.slice(0, 7); mon[k] = (mon[k] || 0) + w.km; });
+  const [mk, mv] = Object.entries(mon).sort((x, y) => y[1] - x[1])[0];
+  li.push(`Stärkster Monat: <a href="#" data-mon="${mk}" title="Spaziergänge dieses Monats in der Liste zeigen">${b(new Date(mk + '-15').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }))}</a> mit ${b(nf0.format(mv) + ' km')}.`);
+  // Wiederholungen
+  if (REP?.km_by_count && uq) {
+    const e = (REP.km_by_count['1'] || 0) / uq * 100, d3 = Object.entries(REP.km_by_count).filter(([c]) => +c >= 3).reduce((a, [, x]) => a + x, 0);
+    li.push(`${b(nf0.format(e) + ' %')} der gegangenen Wege nur ein einziges Mal; ${b(fkm(d3))} dreimal oder öfter.`);
+  }
+  // Bezirksteile
+  if (bt.length) {
+    const d = bt.filter(r => r.km2 > 0).map(r => [r, bzDichte(r)]).sort((x, y) => y[1] - x[1]), [hi, lo] = [d[0], d.at(-1)];
+    if (lo[1] > 0) li.push(`Am dichtesten gegangen ist ${fb(hi[0], 'zahlen')} mit ${nf1.format(hi[1])} km Weg je km² – ${b(nf0.format(hi[1] / lo[1]) + '-mal')} so dicht wie ${fb(lo[0], 'zahlen')} (${nf1.format(lo[1])} km/km²).`);
+    const betr = bt.filter(r => r.first).sort((x, y) => x.first.localeCompare(y.first));
+    if (betr.length) li.push(`${b(betr.length + ' von ' + bt.length)} Bezirksteilen betreten. ${betr.length === bt.length ? 'Der letzte' : 'Der zuletzt neu betretene'} war ${fb(betr.at(-1), 'zahlen')} am ${fd(betr.at(-1).first)}.`);
+  }
+  // OSM-Abgleich
+  if (LUECKE && bt.length) {
+    const netz = sumv(LUECKE.w.netz), lu = sumv(LUECKE.w.luecke);
+    const q = bt.map((r, j) => { const l = LUECKE.bezirke?.['10']?.[j]?.w; const n = l ? sumv(l.netz) : 0; return [r, n ? 1 - sumv(l.luecke) / n : null, n]; }).filter(x => x[1] != null && x[2] >= 5).sort((x, y) => y[1] - x[1]);
+    li.push(`Von ${b(fkm(netz))} Wegen in OSM in München sind ${b(nf0.format((1 - lu / netz) * 100) + ' %')} gegangen. Am vollständigsten: ${fb(q[0][0], 'osm')} (${nf0.format(q[0][1] * 100)} %), am wenigsten: ${fb(q.at(-1)[0], 'osm')} (${nf0.format(q.at(-1)[1] * 100)} %).`);
+    if (uq) { const jeTag = uq / W.length; li.push(`Für die ${b(fkm(lu))} nicht gegangenen Wege in OSM – soweit überhaupt zugänglich – bräuchte es bei bisher ${fkm(jeTag)} neuen Wegen je Spaziergang noch etwa ${b(nf0.format(lu / jeTag) + ' Spaziergänge')}.`); }
+  }
+  const ohne = OSM?.total?.wn?.keiner;
+  if (ohne) { const t = bt.length ? [...bt].sort((x, y) => (y.wn?.keiner || 0) - (x.wn?.keiner || 0))[0] : null;
+    li.push(`${b(fkm(ohne))} gegangen, wo in OSM kein Weg eingetragen ist${t ? ` – am meisten in ${fb(t, 'osm')} (${fkm(t.wn.keiner)})` : ''}.`); }
+  $('beob').innerHTML = li.map(x => `<li>${x}</li>`).join('');
+  $('beob').onclick = beobKlick;
 }
 const setSeg = (id, v) => $(id).querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v));
 
@@ -1106,15 +1383,19 @@ function setArea(v, fly) {
     const rings = r.rings.map(decode);
     // unter Abdeckung nur für die Darstellung 10 m nach außen, damit Wege genau auf der Grenze sichtbar bleiben;
     // unter Statistik die genaue Grenze (wie die Zuordnung der km) – setAreaMaskOff stellt das beim Tabwechsel um
-    areaMask = L.polygon([], { pane: 'bezirke', renderer: bezRenderer, interactive: false, color: css('--accent'), weight: 2.5, fillColor: dark ? '#000' : '#fff', fillOpacity: dark ? .75 : .7 });
+    areaMask = L.polygon([], { pane: 'bezirke', renderer: bezRenderer, interactive: false, color: css('--ink'), weight: 2.5, fillColor: dark ? '#000' : '#fff', fillOpacity: dark ? .75 : .7 });
     areaMask.areaRings = rings;
     setAreaMaskOff(state.tab === 'stats' ? 0 : 10);
     if (fly) map.flyToBounds(L.latLngBounds(rings.flat()), { padding: [30, 30], duration: .6 });
+  } else if (fly) {   // „Ganz München“ gewählt: auf die ganze Stadt zoomen
+    const b = GRENZE_BOUNDS || ALL_BOUNDS;
+    if (b) map.flyToBounds(b, { padding: [20, 20], duration: .6 });
   }
   renderYearLegend();
   renderMonthChart();
   renderYearTable();
   buildBezTable();
+  if (state.sview === 'osm') buildOsmTable();
   redraw();
 }
 // Kennzahlen oben: ganze Stadt oder (in Abdeckung/Statistik) der gewählte Bezirk
@@ -1123,21 +1404,22 @@ function renderKpis() {
   if (!KPI) return;
   const r = (state.tab === 'karte' || state.tab === 'stats') ? areaRow() : null;
   const set = (id, v, l) => { $(id).textContent = v; $(id + '-l').textContent = l; };
+  const setKm = (id, v, rest, nf = nf1) => v != null && v < 1 ? set(id, nf0.format(Math.round(v * 1000)), 'm ' + rest) : set(id, v == null ? '–' : nf.format(v), 'km ' + rest);
   // Spaziergänge: „Bis hierhin“ = Summen bis zum gewählten Tag, „Nur dieser Tag“ = Werte des Tages, „Gesamt“ = alles
   const w = state.tab === 'zeit' && state.zmode !== 'all' && dated.length ? dayW() : null;
   if (w && state.zmode === 'one') {
-    set('k-km', nf1.format(w.km), 'km an diesem Tag');
-    set('k-uq', w.new != null ? nf1.format(w.new) : '–', 'km neu');
+    setKm('k-km', w.km, w.d ? 'an diesem Tag' : 'ohne Datum');
+    setKm('k-uq', w.new, 'neu');
     set('k-n', nf0.format(w.n), w.n === 1 ? 'Abschnitt' : 'Abschnitte');
     set('k-h', w.min ? fmtDur(w.min) : '–', 'Gehzeit');
   } else if (w && w.d) {
-    set('k-km', nf0.format(w.cum), 'km bis hier');
-    set('k-uq', w.cumNew != null ? nf0.format(w.cumNew) : '–', 'km ohne Wiederholung bis hier');
+    setKm('k-km', w.cum, 'bis hier', nf0);
+    setKm('k-uq', w.cumNew, 'ohne Wiederholung bis hier', nf0);
     set('k-n', nf0.format(w.di + 1), 'Spaziergänge bis hier');
     set('k-h', nf0.format(w.cumMin / 60), 'Stunden bis hier');
   } else if (r) {
-    set('k-km', nf1.format(r.km), 'km im Gebiet');
-    set('k-uq', nf1.format(r.kmn), 'km ohne Wiederholung im Gebiet');
+    setKm('k-km', r.km, 'im Gebiet');
+    setKm('k-uq', r.kmn, 'ohne Wiederholung im Gebiet');
     set('k-n', nf0.format(r.n), 'Spaziergänge im Gebiet');
     if (r.min != null) set('k-h', fmtStd(r.min), 'Stunden im Gebiet (anteilig)');
     else set('k-h', nf1.format(bzDichte(r)), 'km/km² Wegedichte');
@@ -1197,7 +1479,7 @@ function makeSortable(id) {
     sortTable(t);
   });
 }
-['t-bez', 't-year'].forEach(makeSortable);
+['t-bez', 't-year', 't-osm'].forEach(makeSortable);
 
 function barChart(svg, data, { h = 140, labelEvery = 1, fmt = v => nf0.format(v) + ' km' } = {}) {
   const w = 320, pad = { l: 34, r: 14, t: 8, b: 18 }, iw = w - pad.l - pad.r, ih = h - pad.t - pad.b;
@@ -1220,10 +1502,13 @@ function barChart(svg, data, { h = 140, labelEvery = 1, fmt = v => nf0.format(v)
 let MONTHS = [];
 function renderMonthChart() {
   if (!MONTHS.length) return;
-  const m = kmPerWalkInArea(), r = areaRow();
+  const r = areaRow();
   const byM = Object.fromEntries(MONTHS.map(k => [k, 0]));
-  dated.forEach(w => { byM[w.d.slice(0, 7)] += m ? m.get(w) || 0 : w.km; });
-  barChart($('c-month'), MONTHS.map(k => ({ v: byM[k], label: k.endsWith('-01') ? k.slice(0, 4) : '', title: `${MON[+k.slice(5) - 1]} ${k.slice(0, 4)}` })),
+  if (r) for (const [k, v] of Object.entries(r.mo || {})) { if (k in byM) byM[k] += v; }
+  else dated.forEach(w => { byM[w.d.slice(0, 7)] += w.km; });
+  // Jahreszahl unter dem Januar, das erste Jahr unter dem ersten Monat (sofern bis Januar Platz ist)
+  const lab = (k, i) => k.endsWith('-01') || (i === 0 && +k.slice(5) <= 10) ? k.slice(0, 4) : '';
+  barChart($('c-month'), MONTHS.map((k, i) => ({ v: byM[k], label: lab(k, i), title: `${MON[+k.slice(5) - 1]} ${k.slice(0, 4)}` })),
     { fmt: v => fkm(v) });
   $('c-month-h').textContent = 'Kilometer pro Monat' + (r ? ' · ' + (r.name || bzLabel(r)) : '');
 }
@@ -1232,12 +1517,12 @@ function renderYearTable() {
   if (!W.length) return;
   const r = areaRow(), byY = {};
   if (r?.j) {
-    for (const [j, [km, nw, n]] of Object.entries(r.j)) byY[j === 'ohne' ? 'Ohne Datum' : j] = { km, nw, n: j === 'ohne' ? 0 : n };
+    for (const [j, [km, nw, n]] of Object.entries(r.j)) byY[j === 'ohne' ? 'Ohne Datum' : j] = { km, nw, n };
   } else {
-    W.forEach(w => { const k = w.y || 'Ohne Datum'; (byY[k] ??= { km: 0, n: 0, nw: 0 }); byY[k].km += w.km; byY[k].nw += w.new || 0; byY[k].n += w.d ? 1 : 0; });
+    W.forEach(w => { const k = w.y || 'Ohne Datum'; (byY[k] ??= { km: 0, n: 0, nw: 0 }); byY[k].km += w.km; byY[k].nw += w.new || 0; byY[k].n += 1; });   // ohne Datum zählt als ein Spaziergang (wie in den Kacheln)
   }
-  const f = r?.j ? v => (v < 100 ? nf1 : nf0).format(v) : v => nf0.format(v);   // in kleinen Gebieten sind ganze km zu grob
-  $('t-year').innerHTML = '<tr><th>Jahr</th><th>km</th><th>Neu</th><th>Tage</th><th>Ø km</th></tr>' +
+  const f = v => (v < (r?.j ? 100 : 10) ? nf1 : nf0).format(v);   // kleine Werte mit Nachkommastelle
+  $('t-year').innerHTML = '<tr><th>Jahr</th><th>km</th><th>Neu</th><th>Spaziergänge</th><th>Ø km</th></tr>' +
     Object.entries(byY).map(([k, v]) => `<tr><td>${k}</td><td data-s="${v.km}">${f(v.km)}</td><td data-s="${v.nw}">${f(v.nw)}</td><td data-s="${v.n || ''}">${v.n || '–'}</td><td data-s="${v.n ? v.km / v.n : ''}">${v.n ? nf1.format(v.km / v.n) : '–'}</td></tr>`).join('') +
     (r?.j && !Object.keys(byY).length ? '<tr><td colspan="5" class="sub">Hier noch nicht gegangen</td></tr>' : '');
   sortTable($('t-year'));
@@ -1260,18 +1545,25 @@ function buildStats() {
 }
 
 // ---------- Liste ----------
+state.monat = null;   // Liste auf einen Monat beschränkt (Link „Stärkster Monat“ in den Beobachtungen)
+function setMonat(m) {
+  state.monat = m || null;
+  $('mon-chip').hidden = !state.monat;
+  if (state.monat) $('mon-chip-t').textContent = new Date(state.monat + '-15').toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) + ` · ${W.filter(w => w.d?.startsWith(state.monat)).length} Spaziergänge`;
+  buildList();
+}
 function buildList() {
-  const q = $('q').value.trim(), [key, dir] = $('sort').value.split('-');
+  const [key, dir] = $('sort').value.split('-');
   const max = Math.max(...W.map(w => w.km));
-  let items = W.filter(w => !q || (w.d || 'ohne datum').includes(q.toLowerCase()) || fmtDate(w.d).includes(q));
+  let items = W.filter(w => !state.monat || w.d?.startsWith(state.monat));
   items.sort((a, b) => {
     const v = key === 'km' ? a.km - b.km : (a.d || '0').localeCompare(b.d || '0');
     return dir === 'desc' ? -v : v;
   });
-  $('list').innerHTML = items.map(w => `<li data-i="${w.i}" class="${w === curW() ? 'sel' : ''}">
+  $('list').innerHTML = items.map(w => `<li data-i="${w.i}" class="${w === curW() ? 'sel' : ''}" title="Klick: auf der Karte hervorheben · Doppelklick: Nur dieser Tag">
     <span class="d">${fmtDate(w.d)}</span><span class="k">${fkm(w.km)}</span>
     <span class="bar"><i style="width:${(w.km / max * 100).toFixed(1)}%"></i></span>
-    <span class="m">${[w.t && `Start ${w.t}`, fmtDur(w.min), w.n > 1 && `${w.n} Abschnitte`, w.new != null && `${fkm(w.new)} neu`, w.d && w.add && `${fkm(w.add)} nachgetragen`].filter(Boolean).join(' · ') || '&nbsp;'}</span></li>`).join('');
+    <span class="m">${walkMeta(w) || '&nbsp;'}</span></li>`).join('');
 }
 // gewählten Spaziergang in der Liste markieren; beim Blättern (nicht beim Klick in die Liste) in Sicht rollen
 function markList(fromList) {
@@ -1288,7 +1580,7 @@ function setTab(t) {
   if (t !== 'zeit') { togglePlay(false); showOsmHl(null); }
   redraw();
 }
-document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); };
+document.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) { vergissRueckweg(); setTab(b.dataset.tab); } };
 function segmented(id, key) {
   $(id).onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1299,19 +1591,42 @@ function segmented(id, key) {
 }
 segmented('zmode', 'zmode');
 segmented('zfeat', 'zfeat');
+segmented('sview', 'sview');
+segmented('osmeb', 'osmEbene');
+$('osmeb').addEventListener('click', e => { if (e.target.closest('button')) buildOsmTable(); });
+$('sview').addEventListener('click', e => { if (e.target.closest('button')) showSview(); });
 $('zfeat').addEventListener('click', e => { if (!e.target.closest('button') || !dated.length) return; showOsmHl(null); showOsmDay(state.zmode === 'all' ? null : dayW()); });
 segmented('zview', 'zview');
-$('zview').addEventListener('click', e => { if (e.target.closest('button')) showView(); });
+$('zview').addEventListener('click', e => { if (!e.target.closest('button')) return; if (state.zview !== 'liste' && state.monat) setMonat(null); showView(); });
 function showView() {
   const all = state.zmode === 'all';
   $('v-tag').hidden = all && state.zview !== 'tag'; $('v-liste').hidden = !all || state.zview !== 'liste';
   if (all && state.zview === 'liste') markList();
 }
-$('zmode').addEventListener('click', e => { if (e.target.closest('button') && dated.length) { showOsmHl(null); applyMode(!(playTimer || playStart)); } });   // beim Abspielen nicht auf die Strecke zoomen // Abdeckung: vier Merkmale als Hauptansichten, darunter „Weitere“; Heatmap als zuschaltbare Unterlage
+$('zmode').addEventListener('click', e => { if (e.target.closest('button') && dated.length) { vergissRueckweg(); showOsmHl(null); applyMode(!(playTimer || playStart)); } });   // beim Abspielen nicht auf die Strecke zoomen // Abdeckung: vier Merkmale als Hauptansichten, darunter „Weitere“; Heatmap als zuschaltbare Unterlage
 segmented('cmode', 'cmode');
 $('abw').onchange = e => { state.abw = e.target.checked; redraw(); };
+$('abw-info').onclick = e => { e.preventDefault(); e.currentTarget.focus(); };
+// Erklärung im ⓘ – immer die vollständige, passend zu Gebiet und Merkmal (auch wenn die Wege ausgeschaltet sind)
+function lueckeTip(abg) {   // abg: Statistik → OSM-Abgleich (eine Farbe, Prozent je Gebiet in der Tabelle)
+  const ar = areaRow(), k = state.cmode, m = LUECKE?.match_m ?? 12, h = LUECKE?.haupt_m ?? 20;
+  return `Wege in OSM ${ar ? 'in ' + bzLabel(ar) : 'in München'}, an denen kein Spaziergang höchstens ${m} m entfernt vorbeiführt – auf der Karte ${abg ? 'rot' : 'farbig nach dem gewählten Merkmal'}. Nicht alle davon sind öffentlich zugänglich (Betriebs-, Bahn-, Klinik-, Schulgelände …).<br><br>` +
+    (abg ? 'In der Tabelle: Prozent = Anteil an allen Wegen in OSM im jeweiligen Gebiet.<br><br>'
+      : `Prozent = Anteil an allen Wegen ${{ w: 'dieser Wegart', b: 'mit diesem Belag', x: 'mit dieser Besonderheit' }[k] || 'in diesem Gebiet'}.<br><br>`) +
+    `Hauptstraßen gelten bis ${h} m Abstand als gegangen (man geht am Rand); ab 3 Spuren je Richtung zählt jede Straßenseite einzeln.<br><br>` +
+    'Nicht gezählt: Autobahnen, Hauptstraßen mit eigens erfassten oder ohne Gehwege, private Wege, Parkplatzgassen, Einfahrten. Stücke unter 10 m sind ausgeblendet.';
+}
+for (const ev of ['mouseenter', 'focus']) $('abw-info').addEventListener(ev, () => { $('abw-tip').innerHTML = lueckeTip(); });   // ⓘ antippen zeigt die Erklärung, schaltet nicht um
 $('leigen').onchange = e => { state.leigen = e.target.checked; redraw(); };
 
+// Tooltip und Klick einer Spaziergangs-Linie (Spaziergang selbst oder seine Ebene unter Abdeckung → Jahr)
+function walkEvents(layer, o) {
+  layer.bindTooltip(() => `<b>${fmtDate(o.d)}</b><br>${fkm(o.km)}${o.min ? ' · ' + fmtDur(o.min) : ''}`, { sticky: true });
+  layer.on('click', () => {
+    if (state.tab === 'stats') openDay(o, 'karte');   // Statistik: keine Auswahl, sondern zu Spaziergänge → „Nur dieser Tag“
+    else { vergissRueckweg(); if (state.tab !== 'zeit') setTab('zeit'); selectWalk(state.zmode === 'all' && state.gsel === o ? null : o, state.zmode !== 'all'); }
+  });
+}
 // ---------- Laden ----------
 (async () => {
   const data = await fetch(DATAFILE, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
@@ -1321,15 +1636,7 @@ $('leigen').onchange = e => { state.leigen = e.target.checked; redraw(); };
     const lines = w.p.map(decode);
     const layer = L.polyline(lines, { renderer, interactive: true, lineCap: 'round', lineJoin: 'round' });
     const o = { ...w, i, lines, layer, y: w.d ? +w.d.slice(0, 4) : 0, bounds: layer.getBounds() };
-    layer.bindTooltip(() => `<b>${fmtDate(o.d)}</b><br>${fkm(o.km)}${o.min ? ' · ' + fmtDur(o.min) : ''}`, { sticky: true });
-    layer.on('click', () => {
-      if (state.tab === 'stats') {   // Statistik: keine Auswahl, sondern zu Spaziergänge → „Nur dieser Tag“
-        state.zmode = 'one'; setSeg('zmode', 'one'); showOsmHl(null);
-        if (o.di != null) { state.idx = o.di; state.undated = null; } else state.undated = o;
-        setTab('zeit'); applyMode(true);
-      }
-      else { if (state.tab !== 'zeit') setTab('zeit'); selectWalk(state.zmode === 'all' && state.gsel === o ? null : o, state.zmode !== 'all'); }
-    });
+    walkEvents(layer, o);
     return o;
   });
   dated = W.filter(w => w.d);
@@ -1347,7 +1654,7 @@ $('leigen').onchange = e => { state.leigen = e.target.checked; redraw(); };
   $('k-h').textContent = nf0.format(hours);
   KPI = { km: $('k-km').textContent, uq: $('k-uq').textContent, n: $('k-n').textContent, h: $('k-h').textContent };
   $('period').textContent = `${fmtDate(dated[0].d)} – ${fmtDate(dated[dated.length - 1].d)}`.replace(/^\w+\.?, /, '').replace(/– \w+\.?, /, '– ');
-  $('gen').textContent = new Date(data.generated).toLocaleDateString('de-DE');
+  $('gen').textContent = new Date(data.generated).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
   const all = L.latLngBounds([]); W.forEach(w => all.extend(w.bounds));
   ALL_BOUNDS = all;
@@ -1359,6 +1666,7 @@ $('leigen').onchange = e => { state.leigen = e.target.checked; redraw(); };
   $('next').onclick = () => { togglePlay(false); setIdx(state.idx + 1, true); };
   // unter „Gesamt“ wechselt Abspielen auf „Bis hierhin“ und spielt vom ersten Tag an
   const play = () => {
+    vergissRueckweg();
     if (state.zmode === 'all') { state.zmode = 'cum'; setSeg('zmode', 'cum'); showOsmHl(null); state.undated = null; state.idx = dated.length - 1; applyMode(false, false); togglePlay(true); }
     else togglePlay();
   };
@@ -1370,7 +1678,10 @@ $('leigen').onchange = e => { state.leigen = e.target.checked; redraw(); };
     if (e.key === 'ArrowRight') { e.preventDefault(); togglePlay(false); setIdx(state.idx + 1); flySoon(); }
     if (e.key === ' ') { e.preventDefault(); play(); }
   });
-  $('q').oninput = buildList; $('sort').onchange = buildList;
+  $('sort').onchange = buildList;
+  $('mon-chip-x').onclick = () => setMonat(null);
+  $('z-x').onclick = () => selectWalk(null);   // Hervorhebung aufheben
+  $('z-open').onclick = () => { if (state.gsel) openDay(state.gsel); };
   // Klick: hervorheben (nochmal: aufheben) – verzögert, damit ein Doppelklick nicht erst hervorhebt und wieder aufhebt
   let clickT = null;
   $('list').onclick = e => {
@@ -1383,10 +1694,7 @@ $('leigen').onchange = e => { state.leigen = e.target.checked; redraw(); };
     const li = e.target.closest('li'); if (!li) return;
     clearTimeout(clickT);
     getSelection()?.removeAllRanges();   // Doppelklick markiert sonst Text
-    const w = W[+li.dataset.i];
-    state.zmode = 'one'; setSeg('zmode', 'one'); showOsmHl(null);
-    if (w.di != null) { state.idx = w.di; state.undated = null; } else state.undated = w;
-    applyMode(true);
+    openDay(W[+li.dataset.i]);
   };
 
   buildLegend(); buildStats(); buildList();

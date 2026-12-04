@@ -332,6 +332,45 @@ def assemble_rings(ways):
     return rings
 
 
+def pbf_stand(path):
+    """Datum der OSM-Daten: osmosis_replication_timestamp aus dem OSMHeader
+    (BBBike, Geofabrik), sonst das Änderungsdatum der Datei. Liefert JJJJ-MM-TT."""
+    import struct, zlib
+    ts = None
+    try:
+        with open(path, "rb") as fh:
+            n = struct.unpack(">I", fh.read(4))[0]
+            hdr = osmpbf._M["BlobHeader"](); hdr.ParseFromString(fh.read(n))
+            blob = osmpbf._M["Blob"](); blob.ParseFromString(fh.read(hdr.datasize))
+        b = zlib.decompress(blob.zlib_data) if blob.zlib_data else blob.raw
+        i = 0
+        def varint():
+            nonlocal i
+            v = sh = 0
+            while True:
+                c = b[i]; i += 1; v |= (c & 0x7F) << sh; sh += 7
+                if c < 0x80:
+                    return v
+        while i < len(b):
+            key = varint(); f, wt = key >> 3, key & 7
+            if wt == 0:
+                v = varint()
+                if f == 32:
+                    ts = v
+            elif wt == 2:
+                ln = varint()   # erst die Länge lesen (verschiebt i), dann überspringen
+                i += ln
+            elif wt == 1:
+                i += 8
+            elif wt == 5:
+                i += 4
+            else:
+                break
+    except Exception:
+        ts = None
+    return time.strftime("%Y-%m-%d", time.gmtime(ts if ts else os.path.getmtime(path)))
+
+
 def write_json(path, obj):
     """Über eine Zwischendatei schreiben und ersetzen; unter Windows kann die
     Zieldatei kurz gesperrt sein (z. B. während ein Webserver sie ausliefert)."""
@@ -469,7 +508,7 @@ def stadtbezirke(polys):
     return sorted(ps, key=lambda p: (p["ref"].zfill(5), p["name"]))
 
 
-def bezirks_auswertung(polys, stadt, a, SX, SLEN, SW, is_new, walks, NET, kats, log):
+def bezirks_auswertung(polys, stadt, a, SX, SLEN, SW, is_new, walks, NET, kats, log, rep=None):
     """Stadtgrenze → grenze.json; je Stadtbezirk/Bezirksteil: Fläche, gegangene
     km, (anteilige) Gehzeit, erster Besuch und km je Wegart/Gebiet/Belag. Dazu
     die „Abweichung zu OSM“ (nicht gegangene begehbare Wege in der Stadt)."""
@@ -493,6 +532,22 @@ def bezirks_auswertung(polys, stadt, a, SX, SLEN, SW, is_new, walks, NET, kats, 
         return None, luecken
 
     dates = [w["d"] for w in walks]
+    monat = np.array([(d or "ohne")[:7] for d in dates])
+    monate = sorted(set(monat) - {"ohne"})
+    # „Wie oft“ je Gebiet: Abschnitte, die 2×, 3×, 4× und öfter gegangen wurden, aus den Linien
+    # von build.py (data.json → rep.lines, nur innerhalb der Stadt); 1× ist der Rest bis zu den
+    # km ohne Wiederholung des Gebiets – so passt die Summe genau zu den Kacheln.
+    rp, rl, rc = [], [], []
+    for c, ls in ((rep or {}).get("lines") or {}).items():
+        for l in ls:
+            ll = np.array(decode(l))
+            if len(ll) < 2:
+                continue
+            pts, ln = densify(np.column_stack([ll[:, 1] * KX, ll[:, 0] * KY]), 2.0)
+            rp.append(pts); rl.append(ln); rc.append(np.full(len(pts), min(int(c), 4), np.int64))
+    rp = np.vstack(rp) if rp else None
+    if rp is not None:
+        rl, rc = np.concatenate(rl), np.concatenate(rc)
     # Namen der Bezirksteile (von bezirksteil_namen.py), da OSM meist nur Nummern hat
     nf = Path(a.out).resolve().parent / "bezirksteile.json"
     teil_namen = json.loads(nf.read_text(encoding="utf-8")) if nf.exists() else {}
@@ -514,14 +569,23 @@ def bezirks_auswertung(polys, stadt, a, SX, SLEN, SW, is_new, walks, NET, kats, 
         # km je (Bezirk, Spaziergang) → Anzahl Spaziergänge (≥ 100 m) und erster Besuch
         key = sa[s].astype(np.int64) * len(walks) + SW[s]
         per = np.bincount(key, weights=SLEN[s], minlength=len(ps) * len(walks)).reshape(len(ps), len(walks))
+        keyn = sa[sn].astype(np.int64) * len(walks) + SW[sn]
+        pern = np.bincount(keyn, weights=SLEN[sn], minlength=len(ps) * len(walks)).reshape(len(ps), len(walks))
+        # auf die km aus data.json skalieren (je Spaziergang), damit „Stadt gesamt“ genau den Kacheln entspricht
+        for M, ziel in ((per, [w["km"] for w in walks]), (pern, [w.get("new") or 0 for w in walks])):
+            col = M.sum(0)
+            M *= np.divide(np.array(ziel, float) * 1000, col, out=np.zeros(len(walks)), where=col > 0)
+        km, kmn = per.sum(1) / 1000, pern.sum(1) / 1000
+        F = None
+        if rp is not None:
+            ra = assign(rp, ps); rs = ra >= 0
+            F = np.bincount(ra[rs].astype(np.int64) * 5 + rc[rs], weights=rl[rs], minlength=len(ps) * 5).reshape(len(ps), 5) / 1000
         # Gehzeit je Gebiet, anteilig: Minuten des Spaziergangs × Anteil seiner Strecke im Gebiet
         # (Zeitstempel liegen nur je Spaziergang vor, nicht je Punkt)
-        walk_len = np.bincount(SW, weights=SLEN, minlength=len(walks))
+        walk_len = per.sum(0)
         walk_min = np.array([w.get("min") or 0 for w in walks], float)
         minuten = per @ np.divide(walk_min, walk_len, out=np.zeros(len(walks)), where=walk_len > 0)
         # je Jahr (Statistik „Pro Jahr“ für ein gewähltes Gebiet): km, km ohne Wiederholung, Spaziergänge ≥ 100 m
-        keyn = sa[sn].astype(np.int64) * len(walks) + SW[sn]
-        pern = np.bincount(keyn, weights=SLEN[sn], minlength=len(ps) * len(walks)).reshape(len(ps), len(walks))
         jahr = np.array([(d or "ohne")[:4] for d in dates])
         jahre = sorted(set(jahr))
         # km je Kategorie (w/g/b) im Gebiet, mit und ohne Wiederholung (Suffix n)
@@ -544,6 +608,12 @@ def bezirks_auswertung(polys, stadt, a, SX, SLEN, SW, is_new, walks, NET, kats, 
                 "j": {j: [round(float(per[k][jahr == j].sum()) / 1000, 2), round(float(pern[k][jahr == j].sum()) / 1000, 2),
                           int((per[k][jahr == j] >= 100).sum())]
                       for j in jahre if per[k][jahr == j].sum() >= 5},
+                # km je Monat (Statistik „Kilometer pro Monat“ für das Gebiet), mit Wiederholungen
+                "mo": {m: round(float(per[k][monat == m].sum()) / 1000, 2) for m in monate if per[k][monat == m].sum() >= 5},
+                # Wie oft: km des Wegenetzes im Gebiet nach Anzahl Begehungen (4 = 4× und öfter)
+                **({"f": {str(c): round(float(v), 2) for c, v in
+                          ((1, max(0.0, kmn[k] - F[k, 2:].sum())), (2, F[k, 2]), (3, F[k, 3]), (4, F[k, 4])) if v >= 0.005}}
+                   if F is not None else {}),
                 "rings": [to_ll(c, 5.0) for c in p["op_xy"]],
                 **kat[k],
                 "_c": p["c"],
@@ -838,19 +908,24 @@ def main():
     #     schon gegangenem Weg, chronologisch; am selben Tag zählt ein Punkt
     #     erst als gegangen, wenn der Weg seitdem ≥ 2·tol länger ist als die
     #     Luftlinie, also nach einer Umkehr wie in einer Sackgasse)
+    # gezählt wird nur in der Stadt (wie in build.py); Stücke außerhalb erscheinen nur als Linien auf der Karte
+    SIN = assign(SX, [stadt]) >= 0 if stadt else np.ones(len(SX), bool)
+    log(f"{SLEN[~SIN].sum() / 1000:,.1f} km außerhalb der Stadt – nicht gezählt")
     log("erkenne Wiederholungen …")
     tol = float(data.get("rep", {}).get("tol", 3.0))
     near = 2 * tol
     is_new = np.zeros(len(SX), bool)
     grid = {}
     nx, ny, nw, nc = [], [], [], []
-    xs, ys, ws, ls = SX[:, 0].tolist(), SX[:, 1].tolist(), SW.tolist(), SLEN.tolist()
+    xs, ys, ws, ls, sin = SX[:, 0].tolist(), SX[:, 1].tolist(), SW.tolist(), SLEN.tolist(), SIN.tolist()
     cum, cur_w = 0.0, -1
     for i in range(len(xs)):
         x, y, wi = xs[i], ys[i], ws[i]
         if wi != cur_w:
             cur_w, cum = wi, 0.0
         cum += ls[i]
+        if not sin[i]:
+            continue
         cx, cy = int(x // tol), int(y // tol)
         found = False
         for gx in (cx - 1, cx, cx + 1):
@@ -888,6 +963,7 @@ def main():
     for wi in range(len(walks)):
         wk = walks[wi]
         m = np.zeros(len(SX), bool); m[bounds[wi]:bounds[wi + 1]] = True
+        m &= SIN
         mn = m & is_new
         new_km = wk.get("new")
         o = {"d": wk["d"], "km": wk["km"]}
@@ -902,7 +978,7 @@ def main():
 
     # --- Stadtgrenze und Bezirke
     kats = (("w", WEGART, s_art), ("g", GEBIET, s_geb), ("b", BELAG, s_bel), ("x", BESOND, s_bes))
-    bezirke, luecken = bezirks_auswertung(apolys, stadt, a, SX, SLEN, SW, is_new, walks, NET, kats, log)
+    bezirke, luecken = bezirks_auswertung(apolys, stadt, a, SX, SLEN, SW, is_new, walks, NET, kats, log, data.get("rep"))
     if luecken:
         lf = Path(a.out).resolve().parent / "osm_luecken.json"
         write_json(lf, luecken)
@@ -934,6 +1010,7 @@ def main():
     res = {
         "generated": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime()),
         "source": Path(a.pbf).name,
+        "stand": pbf_stand(a.pbf),   # Datum der OSM-Daten
         "match_m": a.match,
         "labels": {"w": dict(WEGART), "g": dict(GEBIET), "b": dict(BELAG), "x": dict(BESOND)},
         "total": totals,

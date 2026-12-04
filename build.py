@@ -81,8 +81,13 @@ def hav(a, b):
 
 def simplify(pts, tol):
     """Douglas-Peucker in lokaler Meter-Projektion (iterativ)."""
+    return [pts[i] for i in simplify_idx(pts, tol)]
+
+
+def simplify_idx(pts, tol):
+    """Wie simplify, liefert aber die Indizes der behaltenen Punkte."""
     if len(pts) < 3 or tol <= 0:
-        return pts
+        return list(range(len(pts)))
     mx, my = m_per_deg(pts[0][0])
     xy = [(p[1] * mx, p[0] * my) for p in pts]
     keep = [False] * len(pts)
@@ -108,7 +113,56 @@ def simplify(pts, tol):
             keep[idx] = True
             stack.append((i, idx))
             stack.append((idx, j))
-    return [p for p, f in zip(pts, keep) if f]
+    return [i for i, f in enumerate(keep) if f]
+
+
+def decode(txt, prec=5):
+    """Encoded Polyline → Liste (lat, lon)."""
+    out, i, la, lo, f = [], 0, 0, 0, 10 ** prec
+    while i < len(txt):
+        vals = []
+        for _ in range(2):
+            sh = res = 0
+            while True:
+                b = ord(txt[i]) - 63; i += 1
+                res |= (b & 0x1f) << sh; sh += 5
+                if b < 0x20:
+                    break
+            vals.append(~(res >> 1) if res & 1 else res >> 1)
+        la += vals[0]; lo += vals[1]
+        out.append((la / f, lo / f))
+    return out
+
+
+class Stadtgrenze:
+    """Punkt-in-Fläche für die Stadtgrenze (grenze.json von osm_analyse.py).
+
+    Exakter Strahltest; damit er schnell bleibt, sind die Kanten nach 20-m-Streifen
+    (Nord-Süd) vorsortiert – ein Punkt prüft nur die Kanten seines Streifens."""
+    BAND = 20.0
+
+    def __init__(self, path):
+        g = json.loads(Path(path).read_text(encoding="utf-8"))
+        self.name = g.get("name", "")
+        self.kx, self.ky = m_per_deg(48.14)
+        self.bands = defaultdict(list)
+        for r in g["rings"]:
+            pts = [(lo * self.kx, la * self.ky) for la, lo in decode(r)]
+            for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]):
+                if y1 == y2:
+                    continue
+                for b in range(int(min(y1, y2) // self.BAND), int(max(y1, y2) // self.BAND) + 1):
+                    self.bands[b].append((x1, y1, x2, y2))
+
+    def inside_xy(self, x, y):
+        c = False
+        for x1, y1, x2, y2 in self.bands.get(int(y // self.BAND), ()):
+            if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+                c = not c
+        return c
+
+    def inside(self, la, lo):
+        return self.inside_xy(lo * self.kx, la * self.ky)
 
 
 def encode(pts, prec=5):
@@ -156,7 +210,7 @@ def read_segments(path):
                 yield name, pts
 
 
-def repeats(order, day_pts, tol=3.0, step=2.0):
+def repeats(order, day_pts, tol=3.0, step=2.0, grenze=None):
     """Wiederholte Begehungen erkennen.
 
     Läuft die Tage chronologisch durch und tastet jeden Weg alle `step` Meter
@@ -171,10 +225,15 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
     Um-die-Ecke-Gehen sind beide fast gleich. An einem Wendepunkt bleiben so
     nur etwa `tol` m unerkannt.
 
+    Gezählt wird nur innerhalb der Stadtgrenze (`grenze`); Stücke außerhalb
+    werden übersprungen.
+
     Jede Begehung zählt, also auch mehrere am selben Tag. Liefert pro Tag die
     neuen Kilometer, die Netzlänge ohne Wiederholungen (jedes Wegstück nur
     einmal) und Linien der mehrfach gegangenen Abschnitte, gruppiert nach
-    Anzahl der Begehungen.
+    Anzahl der Begehungen. Dazu je Stück (id der Punktliste) und Kante, wie
+    viele Meter davon neu sind und wie lang sie ist – außerhalb der Stadt
+    zählt als neu, damit es auf der Karte „Jahr“ erscheint.
     """
     KX, KY = m_per_deg(48.14)
     near = 2 * tol           # Umweg gegenüber Luftlinie, ab dem es eine Umkehr ist
@@ -186,6 +245,7 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
     new_km = {}
     vis, netz = {}, {}   # je Tag: Strecke nach „wievielte Begehung“; Netz bis dahin nach Anzahl Begehungen
     kb = defaultdict(float)   # laufend: Netzlänge (m) nach Anzahl Begehungen
+    edge_new = {}             # id(Punktliste) → [(neu m, Länge m) je Kante]
     cap = lambda c: min(c, 4)  # 4 = 4× und öfter
     for di, d in enumerate(order):
         new_m, cum = 0.0, 0.0
@@ -193,14 +253,22 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
         for pts in day_pts[d]:
             xy = [(p[1] * KX, p[0] * KY) for p in pts]
             run = []
+            en = edge_new[id(pts)] = []
             for (x1, y1), (x2, y2) in zip(xy, xy[1:]):
                 L = math.hypot(x2 - x1, y2 - y1)
                 n = max(1, int(L / step))
+                e_new = 0.0
                 for kk in range(n):
                     t = kk / n
                     x, y, l = x1 + t * (x2 - x1), y1 + t * (y2 - y1), L / n
                     cum += l
                     gcum += l
+                    if grenze and not grenze.inside_xy(x, y):   # außerhalb der Stadt: nicht zählen
+                        e_new += l
+                        if len(run) > 1:
+                            runs.append(run)
+                        run = []
+                        continue
                     cx, cy = int(x // tol), int(y // tol)
                     best, bd = -1, tol * tol
                     for i in (cx - 1, cx, cx + 1):
@@ -230,6 +298,7 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
                         run = []
                     else:
                         new_m += l
+                        e_new += l
                         vday[1] += l
                         kb[1] += l
                         m = len(nx)
@@ -237,6 +306,7 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
                         cnt.append(1); last.append(di); lastc.append(gcum); nl.append(l)
                         grid.setdefault((cx, cy), []).append(m)
                         run.append(m)
+                en.append((e_new, L))
             if len(run) > 1:
                 runs.append(run)
         new_km[d] = new_m / 1000
@@ -263,7 +333,36 @@ def repeats(order, day_pts, tol=3.0, step=2.0):
     for c, l in zip(cnt, nl):
         km_by[c] += l / 1000
     unique = sum(new_km.values())
-    return new_km, unique, freq, dict(km_by), vis, netz
+    return new_km, unique, freq, dict(km_by), vis, netz, edge_new
+
+
+def neue_kanten(idx, en):
+    """Kanten der vereinfachten Linie (zwischen den behaltenen Punkten idx), die
+    überwiegend neu sind: 1 = alle, 0 = keine, sonst die Lauflängen abwechselnd
+    neu/nicht neu (beginnend mit neu, ggf. 0) als Zeichenkette – jede Zahl wie
+    in Encoded Polylines ohne Vorzeichen kodiert."""
+    flags = []
+    for a, b in zip(idx, idx[1:]):
+        nw = sum(x[0] for x in en[a:b]); tot = sum(x[1] for x in en[a:b])
+        flags.append(tot <= 0 or nw >= tot / 2)
+    if all(flags):
+        return 1
+    if not any(flags):
+        return 0
+    runs, cur, n = [], True, 0
+    for f in flags:
+        if f == cur:
+            n += 1
+        else:
+            runs.append(n); cur, n = f, 1
+    runs.append(n)
+    out = []
+    for v in runs:
+        while v >= 0x20:
+            out.append(chr((0x20 | (v & 0x1F)) + 63))
+            v >>= 5
+        out.append(chr(v + 63))
+    return "".join(out)
 
 
 def main():
@@ -275,6 +374,8 @@ def main():
     ap.add_argument("--rep-tol", type=float, default=0.5,
                     help="Vereinfachung der Wie-oft-Linien in Metern (Standard 0,5) – klein halten, sonst schneiden sie Ecken ab und enden neben dem Weg")
     ap.add_argument("--rep", type=float, default=3.0, help="Abstand in Metern, ab dem ein Weg als erneut gegangen gilt (Standard 3)")
+    ap.add_argument("--grenze", default=str(here / "grenze.json"),
+                    help="Stadtgrenze (von osm_analyse.py); gezählt wird nur, was innerhalb liegt – außerhalb nur auf der Karte")
     a = ap.parse_args()
 
     src = Path(a.src)
@@ -352,14 +453,15 @@ def main():
             ends_idx[cell(p)].append((p, piece["day"]))
         for p in P:
             pts_idx[cell(p)].append((p, piece["day"]))
-    def lookup(idx, q):
+    def lookup(idx, q, maxd=MATCH):
         cx, cy = cell(q)
         best = None
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
+        r = int(maxd / 70) + 1   # Zellen sind ≥ 74 m breit
+        for dx in range(-r, r + 1):
+            for dy in range(-r, r + 1):
                 for p, day in idx.get((cx + dx, cy + dy), ()):
                     d = hav(q, p)
-                    if d <= MATCH and (best is None or d < best[0]):
+                    if d <= maxd and (best is None or d < best[0]):
                         best = (d, day)
         return best
     for pc in pieces:
@@ -381,6 +483,27 @@ def main():
         if len(rest) == len(todo):
             break
         todo = rest
+    # 3b) Was dann noch übrig ist, gehört vermutlich zu dem Tag, an dessen Anfang
+    #     oder Ende es am nächsten liegt (≤ VERMUTET m) – z. B. der Rest eines
+    #     Spaziergangs, dessen Aufzeichnung zu früh endete und der später in JOSM
+    #     nachgezeichnet wurde. Diese Tage gelten als vermutet.
+    VERMUTET = 150.0
+    n_vermutet, tage_vermutet = 0, set()
+    while todo:
+        rest = []
+        for pts in todo:
+            hits = [h for q in (pts[0], pts[-1]) for h in (lookup(ends_idx, q, VERMUTET),) if h]
+            if hits:
+                pc = {"day": min(hits)[1], "pts": pts, "added": True, "vermutet": True}
+                pieces.append(pc)
+                index(pc)
+                n_vermutet += 1
+                tage_vermutet.add(pc["day"])
+            else:
+                rest.append(pts)
+        if len(rest) == len(todo):
+            break
+        todo = rest
     for pts in todo:
         pieces.append({"day": "undatiert", "pts": pts, "added": True})
 
@@ -390,27 +513,41 @@ def main():
     for pc in pieces:
         day_pts[pc["day"]].append(pc["pts"])
     order = sorted(d for d in day_pts if d != "undatiert") + (["undatiert"] if "undatiert" in day_pts else [])
-    new_km, unique_km, freq, km_by, vis, netz = repeats(order, day_pts, a.rep)
+    grenze = Stadtgrenze(a.grenze) if Path(a.grenze).exists() else None
+    if grenze:
+        print(f"gezählt wird nur innerhalb der Stadtgrenze {grenze.name}", file=sys.stderr)
+    else:
+        print(f"keine Stadtgrenze ({a.grenze}) – es wird alles gezählt", file=sys.stderr)
+    drin = (lambda p, q: grenze.inside((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) if grenze else (lambda p, q: True)
+    new_km, unique_km, freq, km_by, vis, netz, edge_new = repeats(order, day_pts, a.rep, grenze=grenze)
 
     # 5) Pro Tag zusammenfassen
-    walks = defaultdict(lambda: {"segs": [], "km": 0.0, "km_add": 0.0, "sec": 0, "start": None})
+    # Kilometer, Gehzeit und Abschnitte nur innerhalb der Stadt; die Linien (für die Karte) vollständig
+    walks = defaultdict(lambda: {"segs": [], "km": 0.0, "km_add": 0.0, "km_verm": 0.0, "sec": 0, "start": None, "n": 0, "km_all": 0.0})
     n_pts = 0
     for pc in pieces:
         P, w = pc["pts"], walks[pc["day"]]
         ll = [(p[0], p[1]) for p in P]
-        km = sum(hav(ll[i], ll[i + 1]) for i in range(len(ll) - 1)) / 1000
+        km_all = sum(hav(ll[i], ll[i + 1]) for i in range(len(ll) - 1)) / 1000
+        km = sum(hav(ll[i], ll[i + 1]) for i in range(len(ll) - 1) if drin(ll[i], ll[i + 1])) / 1000
         own = sorted(p[2] for p in P if p[2] and local(p[2]).strftime("%Y-%m-%d") == pc["day"])
         t0 = own[0] if own else None
-        # Gehzeit = Summe der Lücken < 15 min (längere = Pause)
-        w["sec"] += sum(d for d in ((own[i + 1] - own[i]).total_seconds() for i in range(len(own) - 1)) if 0 < d < 900)
+        # Gehzeit = Summe der Lücken < 15 min (längere = Pause), anteilig für das Stück in der Stadt
+        sec = sum(d for d in ((own[i + 1] - own[i]).total_seconds() for i in range(len(own) - 1)) if 0 < d < 900)
+        w["sec"] += sec * (km / km_all if km_all else 0)
+        w["n"] += km >= 0.01
+        w["km_all"] += km_all
         if t0 and (w["start"] is None or t0 < w["start"]):
             w["start"] = t0
-        simp = simplify(ll, a.tol)
+        keep = simplify_idx(ll, a.tol)
+        simp = [ll[i] for i in keep]
         n_pts += len(simp)
-        w["segs"].append((t0, encode(simp)))
+        w["segs"].append((t0, encode(simp), neue_kanten(keep, edge_new[id(P)])))
         w["km"] += km
         if pc.get("added"):
             w["km_add"] += km
+        if pc.get("vermutet"):
+            w["km_verm"] += km
 
     out = []
     for key in sorted(walks, key=lambda k: (k == "undatiert", k)):
@@ -421,14 +558,19 @@ def main():
             "t": local(w["start"]).strftime("%H:%M") if w["start"] else None,
             "km": round(w["km"], 2),
             "min": round(w["sec"] / 60) if w["sec"] else None,
-            "n": len(w["segs"]),
+            "n": w["n"],
             "add": round(w["km_add"], 2) or None,
+            # davon ohne Zeitstempel und nur vermutet diesem Tag zugeordnet (Schritt 3b)
+            "vermutet": round(w["km_verm"], 2) or None,
             "new": round(new_km.get(key, 0), 2),
             # Wie oft: Strecke des Tages nach wievielter Begehung (1 = neu, 4 = 4. Mal und öfter)
             # und Wegenetz bis einschließlich dieses Tages nach Anzahl Begehungen
             "vis": vis.get(key, {}),
             "netz": netz.get(key, {}),
             "p": [s[1] for s in w["segs"]],
+            # je Linie in p: welche Kanten zum ersten Mal gegangen wurden (Karte „Jahr“):
+            # 1 = alle, 0 = keine, sonst Lauflängen neu/nicht neu (siehe neue_kanten)
+            "nl": [s[2] for s in w["segs"]],
         })
 
     data = {
@@ -444,11 +586,14 @@ def main():
     }
     Path(a.out).write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     total = sum(w["km"] for w in out)
+    aussen = sum(w["km_all"] for w in walks.values()) - total
+    print(f"außerhalb der Stadt (nur Karte): {aussen:,.1f} km", file=sys.stderr)
     und = next((w["km"] for w in out if w["d"] is None), 0)
     print(f"ohne Wiederholungen (≤ {a.rep:g} m): {unique_km:,.1f} km; nach Anzahl Begehungen: "
           + ", ".join(f"{c}×: {v:,.1f} km" for c, v in sorted(km_by.items())), file=sys.stderr)
     print(f"{n_split} Segmente nach Tagen getrennt, {n_matched} von {len(untimed)} Segmenten ohne Zeit "
-          f"einem Tag zugeordnet, {len(todo)} bleiben ohne Datum ({und:.1f} km)", file=sys.stderr)
+          f"einem Tag zugeordnet, {n_vermutet} einem vermuteten Tag ({', '.join(sorted(tage_vermutet)) or '–'}), "
+          f"{len(todo)} bleiben ohne Datum ({und:.1f} km)", file=sys.stderr)
     print(f"{len(files)} Datei(en), {n_in} Segmente ({n_dup} Duplikate), "
           f"{len(out)} Spaziergänge, {total:,.0f} km, {n_pts:,} Punkte → {a.out} "
           f"({Path(a.out).stat().st_size/1024:,.0f} KB)", file=sys.stderr)
