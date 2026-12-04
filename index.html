@@ -87,6 +87,14 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 14px 0 6px
 .hbars b { font-weight: 600; }
 .hbars .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+/* kleines ⓘ mit Erklärung beim Überfahren (oder Antippen) */
+.info { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 6px;
+  border: 1px solid var(--muted); border-radius: 50%; font: 700 11px/1 system-ui, sans-serif; color: var(--muted); cursor: help; vertical-align: 1px; }
+.info:hover, .info:focus { color: var(--accent); border-color: var(--accent); outline: none; }
+.info .tip { display: none; position: absolute; right: -8px; bottom: 24px; width: 290px; max-width: 80vw; z-index: 1000; padding: 10px 12px;
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
+  font: 400 12.5px/1.45 system-ui, sans-serif; text-align: left; white-space: normal; cursor: default; }
+.info:hover .tip, .info:focus .tip { display: block; }
 /* Zeitreise: Bezirksteile des Tages; Hover umrandet den Bezirksteil auf der Karte */
 #zb-list span[data-v] { cursor: default; }
 #z-osm .hbars [data-c] { cursor: default; }
@@ -171,7 +179,7 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
     <div class="sub" id="period">–</div>
   </header>
   <div class="kpis">
-    <div class="kpi"><b id="k-km">–</b><span id="k-km-l">Kilometer gesamt</span></div>
+    <div class="kpi"><b id="k-km">–</b><span id="k-km-l">km gesamt</span></div>
     <div class="kpi"><b id="k-uq">–</b><span id="k-uq-l">km ohne Wiederholung</span></div>
     <div class="kpi"><b id="k-n">–</b><span id="k-n-l">Spaziergänge</span></div>
     <div class="kpi"><b id="k-h">–</b><span id="k-h-l">Stunden</span></div>
@@ -1018,9 +1026,13 @@ function drawLuecke() {
     `<label><input type="checkbox" data-c="${c}" ${lueckeOff[k].has(c) ? '' : 'checked'}><i style="background:${OSM_COL[k][c]};opacity:${OSM_DIM[k]?.[c] ?? 1}"></i>${lab[c]}` +
     `<span class="sub" title="${pct(c)} % von ${fkm(N[c] || 0)}">${fkm(G[c])} · ${pct(c)} %</span></label>`).join('');
   legendPick($('llegend'), lueckeOff[k], Object.keys(lab));
-  $('lhint').textContent = `Begehbare OSM-Wege ${ar ? 'in ' + bzLabel(ar) : 'in München'}, an denen kein Spaziergang höchstens ${LUECKE.match_m} m entfernt vorbeiführt: ` +
-    `${fkm(tg)} von ${fkm(tn)} (${nf0.format(tn ? tg / tn * 100 : 0)} %). Prozent = Anteil an allen Wegen ${{ w: 'dieser Wegart', b: 'mit diesem Belag', x: 'mit dieser Besonderheit' }[k] || 'in diesem Gebiet'}. ` +
-    'Nicht gezählt: Autobahnen, private Wege, Parkplatzgassen, Einfahrten; Stücke unter 10 m sind ausgeblendet.';
+  // kurze Zeile; die ausführliche Erklärung steht im ⓘ (beim Überfahren oder Antippen)
+  const tip = `Begehbare OSM-Wege ${ar ? 'in ' + bzLabel(ar) : 'in München'}, an denen kein Spaziergang höchstens ${LUECKE.match_m} m entfernt vorbeiführt.<br><br>` +
+    `Prozent = Anteil an allen Wegen ${{ w: 'dieser Wegart', b: 'mit diesem Belag', x: 'mit dieser Besonderheit' }[k] || 'in diesem Gebiet'}.<br><br>` +
+    (LUECKE.haupt_m ? `Hauptstraßen gelten bis ${LUECKE.haupt_m} m Abstand als gegangen (man geht am Rand); ab 3 Spuren je Richtung zählt jede Straßenseite einzeln.<br><br>` : '') +
+    'Nicht gezählt: Autobahnen, Hauptstraßen mit eigens erfassten oder ohne Gehwege, private Wege, Parkplatzgassen, Einfahrten. Stücke unter 10 m sind ausgeblendet.';
+  $('lhint').innerHTML = `${fkm(tg)} von ${fkm(tn)} nicht gegangen (${nf0.format(tn ? tg / tn * 100 : 0)} %)` +
+    `<span class="info" tabindex="0" aria-label="Erklärung">i<span class="tip" role="tooltip">${tip}</span></span>`;
 }
 // Tabelle unter Statistik: ganz München → Stadtbezirke; Stadtbezirk/Bezirksteil gewählt → dessen Bezirksteile.
 // Klick auf eine Zeile wählt das Gebiet aus.
@@ -1124,16 +1136,16 @@ function renderKpis() {
     set('k-n', nf0.format(w.di + 1), 'Spaziergänge bis hier');
     set('k-h', nf0.format(w.cumMin / 60), 'Stunden bis hier');
   } else if (r) {
-    set('k-km', nf1.format(r.km), 'km gesamt hier');
-    $('k-uq').textContent = nf1.format(r.kmn); $('k-uq-l').textContent = 'km ohne Wiederholung';
-    set('k-n', nf0.format(r.n), 'Spaziergänge dort');
-    if (r.min != null) set('k-h', fmtStd(r.min), 'Stunden (ca., anteilig)');
+    set('k-km', nf1.format(r.km), 'km im Gebiet');
+    set('k-uq', nf1.format(r.kmn), 'km ohne Wiederholung im Gebiet');
+    set('k-n', nf0.format(r.n), 'Spaziergänge im Gebiet');
+    if (r.min != null) set('k-h', fmtStd(r.min), 'Stunden im Gebiet (anteilig)');
     else set('k-h', nf1.format(bzDichte(r)), 'km/km² Wegedichte');
     $('k-area').textContent = (state.area.lvl === '10' ? 'Bezirksteil ' : 'Stadtbezirk ') + bzLabel(r) + ` · ${nf1.format(r.km2)} km²` +
       (r.min != null ? ` · Wegedichte ${nf1.format(bzDichte(r))} km/km²` : '') + (r.first ? ` · zuerst am ${fmtDate(r.first)}` : '');
   } else {
-    set('k-km', KPI.km, 'Kilometer gesamt');
-    $('k-uq').textContent = KPI.uq; $('k-uq-l').textContent = 'km ohne Wiederholung';
+    set('k-km', KPI.km, 'km gesamt');
+    set('k-uq', KPI.uq, 'km ohne Wiederholung');
     set('k-n', KPI.n, 'Spaziergänge');
     set('k-h', KPI.h, 'Stunden');
   }

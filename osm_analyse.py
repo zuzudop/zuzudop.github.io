@@ -116,6 +116,54 @@ NO_FOOT_HW = {"motorway", "motorway_link", "trunk", "trunk_link"}
 NO_FOOT_SERVICE = {"parking_aisle", "driveway", "drive-through"}
 
 
+def gehwege_getrennt(t):
+    """Straße, deren Gehwege als eigene Wege erfasst sind (oder die keine hat): sidewalk=separate/no auf beiden Seiten.
+    Die Fahrbahn selbst zählt dann nicht als „nicht gegangener Weg“ – gegangen wird auf den Gehwegen daneben."""
+    ohne = ("separate", "no")
+    if t.get("sidewalk") in ohne or t.get("sidewalk:both") in ohne:
+        return True
+    return t.get("sidewalk:left") in ohne and t.get("sidewalk:right") in ohne
+
+
+SPUR_M = 3.25   # m je Fahrspur
+
+
+def breite_strasse(t):
+    """Spuren je Richtung (lanes, lanes:forward/backward); 0, wenn unbekannt. Einbahn: alle Spuren."""
+    def zahl(v):
+        try:
+            return int(str(v).split(";")[0])
+        except ValueError:
+            return 0
+    lanes = zahl(t.get("lanes", 0))
+    if t.get("oneway") in ("yes", "1", "-1"):
+        return lanes, True
+    lf, lb = zahl(t.get("lanes:forward", 0)), zahl(t.get("lanes:backward", 0))
+    return (max(lf, lb) if lf or lb else lanes // 2), False
+
+
+def seiten_regel(t, art):
+    """Wie eine Straße für „nicht gegangene Wege“ zählt:
+    None = normal; ("eng",) = nur match m Abstand (breite Einbahn-Fahrbahn: der Gehweg der Gegenfahrbahn liegt jenseits);
+    ("zwei", d) = breite Straße mit Gegenverkehr ohne eigene Gehwege: zwei Seiten im Abstand d von der Mitte, jede einzeln zu gehen."""
+    if art != "hauptstrasse":
+        return None
+    je, einbahn = breite_strasse(t)
+    if je < 3:
+        return None
+    return ("eng",) if einbahn else ("zwei", je * SPUR_M + 3.0)
+
+
+def seitenlinie(xy, d):
+    """Linie um d m parallel versetzt (positiv = links in Zeichenrichtung)."""
+    v = np.diff(xy, axis=0)
+    L = np.hypot(v[:, 0], v[:, 1]); L[L == 0] = 1
+    nrm = np.column_stack([-v[:, 1] / L, v[:, 0] / L])
+    nv = np.vstack([nrm[:1], (nrm[:-1] + nrm[1:]) / 2, nrm[-1:]])
+    nl = np.hypot(nv[:, 0], nv[:, 1]); nl[nl < .3] = .3
+    return xy + nv / nl[:, None] * d
+
+
 def begehbar(t):
     hw = t.get("highway")
     if hw in NO_FOOT_HW or t.get("service") in NO_FOOT_SERVICE or t.get("foot") == "no":
@@ -335,6 +383,7 @@ def assign(pts, polys):
     return res
 
 
+HAUPT_MATCH = 20.0   # m, Abstand zur Mittellinie einer Hauptstraße, bis zu dem sie als gegangen gilt
 LUECKE_KATS = (("g", GEBIET, "g"), ("w", WEGART, "a"), ("b", BELAG, "b"), ("x", BESOND, "x"))   # Aufteilung nach Gebiet/Wegart/Belag/Besonderheit
 
 
@@ -342,10 +391,13 @@ def luecken_auswertung(NET, in_city, SX, match, log):
     """Begehbare OSM-Wege in der Stadt, an denen kein Spaziergang ≤ match m
     vorbeiführt („Abweichung zu OSM“): Linien und km je Gebiet, Wegart, Belag und Besonderheit."""
     NP, NL, NW = NET["p"], NET["l"], NET["w"]
-    dist, _ = cKDTree(SX).query(NP[in_city], distance_upper_bound=match)
+    # Hauptstraßen ohne Angabe zu den Gehwegen: gegangen ist man meist auf dem Gehweg am Rand, der bei breiten
+    # Straßen weiter als `match` von der Mittellinie entfernt liegt → dort großzügiger (HAUPT_MATCH)
+    lim = NET["m"][in_city]   # je Punkt: match, bei Hauptstraßen HAUPT_MATCH (siehe seiten_regel)
+    dist, _ = cKDTree(SX).query(NP[in_city], distance_upper_bound=float(lim.max()))
     gap = np.zeros(len(NP), bool)
-    gap[np.flatnonzero(in_city)[~np.isfinite(dist)]] = True
-    out = {"match_m": match}
+    gap[np.flatnonzero(in_city)[~(dist <= lim)]] = True
+    out = {"match_m": match, "haupt_m": max(match, HAUPT_MATCH)}
     fmt = lambda cats, v: {k: round(float(v[i]), 1) for i, (k, _) in enumerate(cats) if v[i] >= .05}
     for key, cats, col in LUECKE_KATS:
         C = NET[col]
@@ -583,7 +635,7 @@ def main():
                     if refs is None:
                         refs = np.cumsum(np.fromiter(wy.refs, np.int64, len(wy.refs)))
                     art = wegart(t)
-                    hw_ways.append((refs, art, belag(t, art), begehbar(t), besonderheit(t)))
+                    hw_ways.append((refs, art, belag(t, art), begehbar(t) and not (art == "hauptstrasse" and gehwege_getrennt(t)), besonderheit(t), seiten_regel(t, art)))
                 if any(k in t for k in AREA_KEYS):
                     cat = gebiet(t)
                     if cat:
@@ -627,8 +679,8 @@ def main():
     B_IDX = {k: i for i, (k, _) in enumerate(BELAG)}
     X_IDX = {k: i for i, (k, _) in enumerate(BESOND)}
     P, PA, PB, PX = [], [], [], []
-    NP, NL, NA, NWY, NX, NB = [], [], [], [], [], []  # begehbares Wegenetz alle 5 m: Punkt, Länge, Wegart, Weg-Nr., Besonderheit, Belag
-    for wno, (refs, art, bel, foot, bes) in enumerate(hw_ways):
+    NP, NL, NA, NWY, NX, NB, NM = [], [], [], [], [], [], []  # begehbares Wegenetz alle 5 m: Punkt, Länge, Wegart, Weg-Nr., Besonderheit, Belag, Abstand
+    for wno, (refs, art, bel, foot, bes, seiten) in enumerate(hw_ways):
         i = np.searchsorted(nid, refs)
         i[i >= len(nid)] = 0
         ok = nid[i] == refs
@@ -642,14 +694,21 @@ def main():
         PB.append(np.full(len(pts), B_IDX[bel], np.int8))
         PX.append(np.full(len(pts), X_IDX[bes], np.int8))
         if foot:
-            q, ql = densify(xy, 5.0)
-            q = np.vstack([q, xy[-1:]]); ql = np.append(ql, 0.0)   # Endpunkt für durchgehende Linien
-            NP.append(q); NL.append(ql)
-            NA.append(np.full(len(q), W_IDX[art], np.int8)); NWY.append(np.full(len(q), wno, np.int32))
-            NX.append(np.full(len(q), X_IDX[bes], np.int8)); NB.append(np.full(len(q), B_IDX[bel], np.int8))
+            # Abstand, bis zu dem der Weg als gegangen gilt: Hauptstraßen am Rand gegangen → HAUPT_MATCH,
+            # breite Einbahn-Fahrbahnen und die Seiten breiter Straßen → a.match (jede Seite einzeln)
+            m = a.match if seiten or art != "hauptstrasse" else max(a.match, HAUPT_MATCH)
+            linien = [(xy, wno)] if not seiten or seiten[0] != "zwei" else \
+                [(seitenlinie(xy, seiten[1]), wno), (seitenlinie(xy, -seiten[1]), wno + 10_000_000)]
+            for lxy, nr in linien:
+                q, ql = densify(lxy, 5.0)
+                q = np.vstack([q, lxy[-1:]]); ql = np.append(ql, 0.0)   # Endpunkt für durchgehende Linien
+                NP.append(q); NL.append(ql)
+                NA.append(np.full(len(q), W_IDX[art], np.int8)); NWY.append(np.full(len(q), nr, np.int32))
+                NX.append(np.full(len(q), X_IDX[bes], np.int8)); NB.append(np.full(len(q), B_IDX[bel], np.int8))
+                NM.append(np.full(len(q), m, np.float32))
     P = np.vstack(P); PA = np.concatenate(PA); PB = np.concatenate(PB); PX = np.concatenate(PX)
     NET = {"p": np.vstack(NP), "l": np.concatenate(NL), "a": np.concatenate(NA), "w": np.concatenate(NWY),
-           "x": np.concatenate(NX), "b": np.concatenate(NB)}
+           "x": np.concatenate(NX), "b": np.concatenate(NB), "m": np.concatenate(NM)}
     tree = cKDTree(P)
     log(f"Wegenetz: {len(P):,} Stützpunkte")
 
