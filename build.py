@@ -395,17 +395,17 @@ def main():
                 n_dup += 1
                 continue
             seen.add(h)
-            raw.append(pts)
+            raw.append((pts, f.name))
 
     # 2) Segmente mit Zeitstempeln nach Tag aufteilen. Punkte ohne Zeit (in
     #    JOSM eingefügt) erben den Tag des vorherigen Punkts mit Zeit, am
     #    Anfang den des ersten. Segmente, die in JOSM aus Aufzeichnungen
     #    mehrerer Tage zusammengefügt wurden, werden so wieder getrennt.
     pieces, untimed = [], []
-    for pts in raw:
+    for pts, src in raw:
         days = [local(p[2]).strftime("%Y-%m-%d") if p[2] else None for p in pts]
         if not any(days):
-            untimed.append(pts)
+            untimed.append((pts, src))
             continue
         cur = next(d for d in days if d)
         lab = []
@@ -430,18 +430,26 @@ def main():
         for p, d in zip(pts, lab):
             if d != run_day:
                 if len(run_pts) >= 2:
-                    pieces.append({"day": run_day, "pts": run_pts})
+                    pieces.append({"day": run_day, "pts": run_pts, "src": src})
                 run_pts = []
             run_day = d
             run_pts.append(p)
         if len(run_pts) >= 2:
-            pieces.append({"day": run_day, "pts": run_pts})
+            pieces.append({"day": run_day, "pts": run_pts, "src": src})
     n_split = sum(1 for _ in pieces) - (len(raw) - len(untimed))
+    # Tage je Datei: Stücke ohne Zeit gehören zu einem Tag aus ihrer eigenen Datei
+    # (sonst könnte z. B. ein Nachtrag aus dem Gesamtexport von 2023-01 an einen
+    # späteren Spaziergang geraten, der zufällig daran vorbeiführt)
+    file_days = defaultdict(set)
+    for pc in pieces:
+        file_days[pc["src"]].add(pc["day"])
 
-    # 3) Segmente ganz ohne Zeit dem Tag zuordnen, an dessen Weg sie
-    #    anschließen (Endpunkt <= MATCH m von einem Endpunkt, sonst von
-    #    irgendeinem Punkt eines datierten Wegs). Mehrere Durchläufe, damit
-    #    auch Ketten aus mehreren nachgetragenen Stücken zugeordnet werden.
+    # 3) Segmente ganz ohne Zeit einem Tag aus derselben Datei zuordnen: Hat die
+    #    Datei nur einen Tag (Export je Tag), ist es dieser. Sonst der Tag, an
+    #    dessen Weg sie anschließen (Endpunkt <= MATCH m von einem Endpunkt,
+    #    sonst von irgendeinem Punkt eines datierten Wegs derselben Datei).
+    #    Mehrere Durchläufe, damit auch Ketten aus mehreren nachgetragenen
+    #    Stücken zugeordnet werden. Dateien ganz ohne Zeit: alle Tage möglich.
     MATCH = 60.0
     CELL = 0.001  # ~ 110 m x 75 m
     def cell(p):
@@ -450,36 +458,46 @@ def main():
     def index(piece):
         P = piece["pts"]
         for p in (P[0], P[-1]):
-            ends_idx[cell(p)].append((p, piece["day"]))
+            ends_idx[cell(p)].append((p, piece["day"], piece["src"]))
         for p in P:
-            pts_idx[cell(p)].append((p, piece["day"]))
-    def lookup(idx, q, maxd=MATCH):
+            pts_idx[cell(p)].append((p, piece["day"], piece["src"]))
+    def lookup(idx, q, src, maxd=MATCH):
         cx, cy = cell(q)
         best = None
+        any_src = not file_days.get(src)   # Datei ohne eigene Tage: alle Tage möglich
         r = int(maxd / 70) + 1   # Zellen sind ≥ 74 m breit
         for dx in range(-r, r + 1):
             for dy in range(-r, r + 1):
-                for p, day in idx.get((cx + dx, cy + dy), ()):
+                for p, day, s in idx.get((cx + dx, cy + dy), ()):
+                    if s != src and not any_src:
+                        continue
                     d = hav(q, p)
                     if d <= maxd and (best is None or d < best[0]):
                         best = (d, day)
         return best
     for pc in pieces:
         index(pc)
-    todo, n_matched = untimed, 0
+    todo, n_matched, n_file = [], 0, 0
+    for pts, src in untimed:
+        if len(file_days.get(src, ())) == 1:   # Export eines einzelnen Tags
+            pieces.append({"day": next(iter(file_days[src])), "pts": pts, "src": src, "added": True})
+            index(pieces[-1])
+            n_file += 1
+        else:
+            todo.append((pts, src))
     while todo:
         rest = []
-        for pts in todo:
-            hits = [h for q in (pts[0], pts[-1]) for h in (lookup(ends_idx, q),) if h]
+        for pts, src in todo:
+            hits = [h for q in (pts[0], pts[-1]) for h in (lookup(ends_idx, q, src),) if h]
             if not hits:
-                hits = [h for q in (pts[0], pts[-1]) for h in (lookup(pts_idx, q),) if h]
+                hits = [h for q in (pts[0], pts[-1]) for h in (lookup(pts_idx, q, src),) if h]
             if hits:
-                pc = {"day": min(hits)[1], "pts": pts, "added": True}
+                pc = {"day": min(hits)[1], "pts": pts, "src": src, "added": True}
                 pieces.append(pc)
                 index(pc)
                 n_matched += 1
             else:
-                rest.append(pts)
+                rest.append((pts, src))
         if len(rest) == len(todo):
             break
         todo = rest
@@ -491,21 +509,21 @@ def main():
     n_vermutet, tage_vermutet = 0, set()
     while todo:
         rest = []
-        for pts in todo:
-            hits = [h for q in (pts[0], pts[-1]) for h in (lookup(ends_idx, q, VERMUTET),) if h]
+        for pts, src in todo:
+            hits = [h for q in (pts[0], pts[-1]) for h in (lookup(ends_idx, q, src, VERMUTET),) if h]
             if hits:
-                pc = {"day": min(hits)[1], "pts": pts, "added": True, "vermutet": True}
+                pc = {"day": min(hits)[1], "pts": pts, "src": src, "added": True, "vermutet": True}
                 pieces.append(pc)
                 index(pc)
                 n_vermutet += 1
                 tage_vermutet.add(pc["day"])
             else:
-                rest.append(pts)
+                rest.append((pts, src))
         if len(rest) == len(todo):
             break
         todo = rest
-    for pts in todo:
-        pieces.append({"day": "undatiert", "pts": pts, "added": True})
+    for pts, src in todo:
+        pieces.append({"day": "undatiert", "pts": pts, "src": src, "added": True})
 
     # 4) Wiederholungen auswerten
     print("werte Wiederholungen aus …", file=sys.stderr)
@@ -591,9 +609,9 @@ def main():
     und = next((w["km"] for w in out if w["d"] is None), 0)
     print(f"ohne Wiederholungen (≤ {a.rep:g} m): {unique_km:,.1f} km; nach Anzahl Begehungen: "
           + ", ".join(f"{c}×: {v:,.1f} km" for c, v in sorted(km_by.items())), file=sys.stderr)
-    print(f"{n_split} Segmente nach Tagen getrennt, {n_matched} von {len(untimed)} Segmenten ohne Zeit "
-          f"einem Tag zugeordnet, {n_vermutet} einem vermuteten Tag ({', '.join(sorted(tage_vermutet)) or '–'}), "
-          f"{len(todo)} bleiben ohne Datum ({und:.1f} km)", file=sys.stderr)
+    print(f"{n_split} Segmente nach Tagen getrennt; von {len(untimed)} Segmenten ohne Zeit: {n_file} dem Tag "
+          f"ihrer Datei, {n_matched} nach Anschluss einem Tag, {n_vermutet} einem vermuteten Tag "
+          f"({', '.join(sorted(tage_vermutet)) or '–'}) zugeordnet, {len(todo)} bleiben ohne Datum ({und:.1f} km)", file=sys.stderr)
     print(f"{len(files)} Datei(en), {n_in} Segmente ({n_dup} Duplikate), "
           f"{len(out)} Spaziergänge, {total:,.0f} km, {n_pts:,} Punkte → {a.out} "
           f"({Path(a.out).stat().st_size/1024:,.0f} KB)", file=sys.stderr)
