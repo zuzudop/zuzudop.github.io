@@ -145,10 +145,10 @@ td:first-child, th:first-child { text-align: left; }
 :is(#t-bez, #t-osm) { font-size: 13px; }
 :is(#t-bez, #t-osm) td + td, :is(#t-bez, #t-osm) th + th { padding-left: 5px; }   /* Platz für die längeren Bezirkskürzel */
 :is(#t-bez, #t-osm) .nr { display: inline-block; min-width: 2ch; text-align: right; margin-right: 3px; color: var(--muted); }
-#t-osm.alle .nr { min-width: 4ch; text-align: left; margin-right: 1px; }   /* alle Bezirksteile: Nummer Bezirk.Teil */
-#t-osm.alle { font-size: 12px; }
-#t-osm.alle td + td, #t-osm.alle th + th { padding-left: 3px; }
-#t-osm.alle .bzw > span:last-child { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }   /* Silbentrennung statt Bruch mitten im Wort */
+:is(#t-osm, #t-bez).alle .nr { min-width: 4ch; text-align: left; margin-right: 1px; }   /* alle Bezirksteile: Nummer Bezirk.Teil */
+:is(#t-osm, #t-bez).alle { font-size: 12px; }
+:is(#t-osm, #t-bez).alle td + td, :is(#t-osm, #t-bez).alle th + th { padding-left: 3px; }
+:is(#t-osm, #t-bez).alle .bzw > span:last-child { overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }   /* Silbentrennung statt Bruch mitten im Wort */
 :is(#t-bez, #t-osm) tr.sel .nr, :is(#t-bez, #t-osm) tr[data-v]:hover .nr { color: inherit; }
 :is(#t-bez, #t-osm) svg.mm { width: 23px; height: 20px; margin-right: 3px; overflow: visible; }
 :is(#t-bez, #t-osm) svg.mm .h { fill: var(--mm-hl); stroke: var(--mm-hl); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }   /* 1 px nach außen größer, damit kleine Bezirke sichtbar bleiben */
@@ -176,6 +176,7 @@ ul.beob a:hover { color: var(--accent); text-decoration-style: solid; }
 .tools { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-bottom: 8px; }
 .chip { margin-right: auto; display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 14px; background: var(--accent-soft); font-size: 13px; }
 .chip[hidden] { display: none; }
+.seg[hidden] { display: none; }
 .chip button { border: 0; background: none; color: var(--muted); font: 16px/1 system-ui, sans-serif; cursor: pointer; padding: 0 4px; }
 .chip button:hover { color: var(--ink); }
 .tools select { font: inherit; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
@@ -348,6 +349,10 @@ footer { margin-top: auto; padding: 12px 20px; color: var(--muted); font-size: 1
     <div class="area-pick" hidden></div>
     <div id="sv-zahlen">
     <div id="s-bez" hidden>
+      <div class="seg sview" id="bzeb">
+        <button data-v="bz" aria-pressed="true">Stadtbezirke</button>
+        <button data-v="bt" aria-pressed="false" title="Alle 108 Bezirksteile in einer Tabelle">Alle Bezirksteile</button>
+      </div>
       <h2 id="t-bez-h">Stadtbezirke</h2>
       <table id="t-bez"></table>
       <p class="hint">Wegedichte (km/km²) = eigene Wege ohne Wiederholung pro km² Fläche. Std. = Gehzeit, anteilig nach der Strecke im Gebiet geschätzt (Zeitstempel liegen nur je Spaziergang vor). Zeile anklicken wählt das Gebiet aus; bei einem gewählten Stadtbezirk stehen hier seine Bezirksteile.</p>
@@ -1107,9 +1112,11 @@ function drawLuecke() {
 // Klick auf eine Zeile wählt das Gebiet aus.
 function buildBezTable() {
   if (!OSM?.bezirke?.['9']?.length) return;
-  const a = state.area, bt = OSM.bezirke['10'] || [];
-  const bzK = !a ? null : a.lvl === '9' ? a.k : bt[a.k]?.bz;
-  const rows = bzK == null ? OSM.bezirke['9'].map((r, k) => [r, `9:${k}`])
+  // gleicher Umschalter wie im OSM-Abgleich – nur bei „Ganz München“; mit gewähltem Gebiet immer die Ansicht Stadtbezirke
+  const a = state.area, bt = OSM.bezirke['10'] || [], alleBt = !a && state.osmEbene === 'bt';
+  $('bzeb').hidden = !!a;
+  const bzK = !a || alleBt ? null : a.lvl === '9' ? a.k : bt[a.k]?.bz;
+  const rows = alleBt ? bt.map((r, j) => [r, `10:${j}`]) : bzK == null ? OSM.bezirke['9'].map((r, k) => [r, `9:${k}`])
     : bt.map((r, j) => [r, `10:${j}`]).filter(([r]) => r.bz === bzK);
   const ganz = bzK == null ? null : OSM.bezirke['9'][bzK];
   const sum = f => rows.reduce((s, [r]) => s + r[f], 0);
@@ -1117,11 +1124,19 @@ function buildBezTable() {
   const all = ganz || { km2: sum('km2'), kmn: REP?.unique_km ?? sum('kmn'), min: W.reduce((a, w) => a + (w.min || 0), 0) };
   const sel = a ? `${a.lvl}:${a.k}` : '';
   const std = r => r.min != null ? `<td data-s="${r.min}">${fmtStd(r.min)}</td>` : '', hStd = rows[0]?.[0].min != null ? '<th title="Gehzeit in Stunden, anteilig nach Strecke">Std.</th>' : '';
-  $('t-bez-h').textContent = ganz ? 'Bezirksteile von ' + (ganz.name || bzLabel(ganz)) : 'Stadtbezirke';
-  const mm = ganz ? [] : miniMap(rows.map(([r]) => r), 'stadt');   // Minikarte nur in der Tabelle für ganz München
-  $('t-bez').innerHTML = `<tr><th>${ganz ? 'Bezirksteil' : 'Bezirk'}</th><th>km²</th><th>Ohne Wdh.</th><th>km/km²</th>${hStd}</tr>` +
-    rows.map(([r, v], i) => `<tr data-v="${v}"${v === sel ? ' class="sel"' : ''}><td class="bzc" title="${bzLabel(r)}" data-s="${ganz ? r.ref || r.name : +r.ref || 0}"><span class="bzw"><span class="nr">${ganz ? teilNr(r) : (r.ref || '').replace(/^0+/, '')}</span>${mm[i] || ''}<span${ganz ? '' : ' class="k"'}>${ganz ? r.name : BZ_KURZ[+r.ref] || r.name}</span></span></td><td data-s="${r.km2}">${nf1.format(r.km2)}</td><td data-s="${r.kmn}">${fkm(r.kmn)}</td><td data-s="${bzDichte(r)}">${nf1.format(bzDichte(r))}</td>${std(r)}</tr>`).join('') +
-    `<tr class="sum"${ganz ? ` data-v="9:${bzK}"` : ''}><td><b>${ganz ? 'Ganzer Bezirk' : 'Stadt gesamt'}</b></td><td><b>${nf1.format(all.km2)}</b></td><td><b>${fkm(all.kmn)}</b></td><td><b>${nf1.format(bzDichte(all))}</b></td>${hStd ? `<td><b>${fmtStd(all.min)}</b></td>` : ''}</tr>`;
+  $('t-bez').classList.toggle('alle', alleBt);
+  $('t-bez-h').textContent = alleBt ? `Alle ${rows.length} Bezirksteile` : ganz ? 'Bezirksteile von ' + (ganz.name || bzLabel(ganz)) : 'Stadtbezirke';
+  const mm = ganz ? [] : miniMap(rows.map(([r]) => r), alleBt ? 'teile' : 'stadt');   // Minikarte nicht bei den Teilen eines Bezirks
+  // alle Bezirksteile: Nummer Bezirk.Teil (sortierbar als Bezirk×100+Teil), Bezirk im Tooltip
+  const nr = r => alleBt ? (r.ref || '').replace(/^0+/, '') : ganz ? teilNr(r) : (r.ref || '').replace(/^0+/, '');
+  const ns = r => { const [x, y] = (r.ref || '0').split('.'); return alleBt ? +x * 100 + (+y || 0) : ganz ? r.ref || r.name : +r.ref || 0; };
+  const teil = ganz || alleBt;
+  // alle Bezirksteile: km ohne Einheit (steht im Kopf), damit die Namen Platz haben
+  const kmz = x => alleBt ? nf1.format(x) : fkm(x);
+  $('t-bez').innerHTML = `<tr><th>${teil ? 'Bezirksteil' : 'Bezirk'}</th><th>km²</th><th>${alleBt ? 'Ohne<br>Wdh. km' : 'Ohne Wdh.'}</th><th>km/km²</th>${hStd}</tr>` +
+    rows.map(([r, v], i) => { const bzName = alleBt ? OSM.bezirke['9'][r.bz]?.name : '';
+      return `<tr data-v="${v}"${v === sel ? ' class="sel"' : ''}><td class="bzc" title="${bzLabel(r)}${bzName ? ' – Bezirk ' + bzName : ''}" data-s="${ns(r)}"><span class="bzw"><span class="nr">${nr(r)}</span>${mm[i] || ''}<span${teil ? '' : ' class="k"'}>${teil ? r.name : BZ_KURZ[+r.ref] || r.name}</span></span></td><td data-s="${r.km2}">${nf1.format(r.km2)}</td><td data-s="${r.kmn}">${kmz(r.kmn)}</td><td data-s="${bzDichte(r)}">${nf1.format(bzDichte(r))}</td>${std(r)}</tr>`; }).join('') +
+    `<tr class="sum"${ganz ? ` data-v="9:${bzK}"` : ''}><td><b>${ganz ? 'Ganzer Bezirk' : 'Stadt gesamt'}</b></td><td><b>${nf1.format(all.km2)}</b></td><td><b>${alleBt ? nf0.format(all.kmn) : fkm(all.kmn)}</b></td><td><b>${nf1.format(bzDichte(all))}</b></td>${hStd ? `<td><b>${fmtStd(all.min)}</b></td>` : ''}</tr>`;
   sortTable($('t-bez'));
   $('t-bez').onclick = e => { const tr = e.target.closest('tr[data-v]'); if (tr) { showHoverArea(null); setArea(tr.dataset.v, true); } };
   $('t-bez').onmouseover = e => {
@@ -1179,7 +1194,8 @@ function osmVals(lvl, k) {
 state.osmEbene = 'bz';   // OSM-Abgleich: 'bz' = Stadtbezirke (bzw. Teile des gewählten Bezirks), 'bt' = alle Bezirksteile
 function buildOsmTable() {
   if (!OSM?.bezirke?.['9']?.length) { $('t-osm').innerHTML = '<tr><td class="sub">Die OSM-Auswertung (osm.json) lädt noch …</td></tr>'; return; }
-  const a = state.area, bt = OSM.bezirke['10'] || [], alleBt = state.osmEbene === 'bt';
+  const a = state.area, bt = OSM.bezirke['10'] || [], alleBt = !a && state.osmEbene === 'bt';   // wie in Zahlen: Umschalter nur bei „Ganz München“
+  $('osmeb').hidden = !!a;
   const bzK = !a || alleBt ? null : a.lvl === '9' ? a.k : bt[a.k]?.bz;
   const rows = alleBt ? bt.map((r, j) => [r, '10', j]) : bzK == null ? OSM.bezirke['9'].map((r, k) => [r, '9', k]) : bt.map((r, j) => [r, '10', j]).filter(([r]) => r.bz === bzK);
   const ganz = bzK == null ? null : OSM.bezirke['9'][bzK];
@@ -1235,7 +1251,7 @@ function zurueck() {
   state.gsel = b.gsel; state.idx = b.idx; state.undated = b.undated; state.prevZmode = b.zmode;
   applyMode(false);
   if (b.tab === 'stats') {
-    setTab('stats'); state.sview = b.sview; setSeg('sview', b.sview); state.osmEbene = b.osmEbene; setSeg('osmeb', b.osmEbene);
+    setTab('stats'); state.sview = b.sview; setSeg('sview', b.sview); state.osmEbene = b.osmEbene; setSeg('osmeb', b.osmEbene); setSeg('bzeb', b.osmEbene);
     setArea(b.area, false); showSview();
   } else if (b.tab !== 'zeit') setTab(b.tab);
   map.setView(b.center, b.zoom, { animate: false });
@@ -1592,8 +1608,12 @@ function segmented(id, key) {
 segmented('zmode', 'zmode');
 segmented('zfeat', 'zfeat');
 segmented('sview', 'sview');
-segmented('osmeb', 'osmEbene');
-$('osmeb').addEventListener('click', e => { if (e.target.closest('button')) buildOsmTable(); });
+// Stadtbezirke | Alle Bezirksteile: ein Zustand für Zahlen und OSM-Abgleich
+for (const id of ['osmeb', 'bzeb']) $(id).addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.osmEbene = b.dataset.v; setSeg('osmeb', b.dataset.v); setSeg('bzeb', b.dataset.v);
+  buildBezTable(); buildOsmTable();
+});
 $('sview').addEventListener('click', e => { if (e.target.closest('button')) showSview(); });
 $('zfeat').addEventListener('click', e => { if (!e.target.closest('button') || !dated.length) return; showOsmHl(null); showOsmDay(state.zmode === 'all' ? null : dayW()); });
 segmented('zview', 'zview');
